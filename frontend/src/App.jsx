@@ -3945,11 +3945,11 @@ function StockAuditPage({ data, apiCall, reload, onError }) {
         <table className="entry-table list-entry-table stock-audit-entry-table">
           <thead><tr><th>Product Name</th><th>Batch</th><th>Type</th><th>Quantity</th><th>Select Adjustment</th><th></th></tr></thead>
           <tbody><tr>
-            <td><RemoteLookupField hideLabel label="Product Name" required value={form.product_id} query={productQuery} onQueryChange={(value) => { setProductQuery(value); setForm((current) => ({ ...current, product_id: "", batch_id: "" })); setBatchQuery(""); }} onSelect={selectAuditProduct} apiCall={apiCall} endpoint="/api/products" params={{ status: "active" }} placeholder="Search by medicine name..." onError={onError} /></td>
-            <td><RemoteLookupField hideLabel label="Batch" required value={form.batch_id} query={batchQuery} onQueryChange={(value) => { setBatchQuery(value); set("batch_id", ""); }} onSelect={selectAuditBatch} apiCall={apiCall} endpoint="/api/batches" params={{ status: "active", product_id: form.product_id || "" }} formatOption={(batch) => `${batch.batch_no} - Stock ${batch.stock_remaining}`} placeholder="Select Batch" onError={onError} /></td>
-            <td><LookupField hideLabel label="Type" required value={form.quantity_type} query={quantityTypeQuery} onQueryChange={(value) => { setQuantityTypeQuery(value); set("quantity_type", ""); }} onSelect={selectAuditType} options={auditTypeOptions} placeholder="" addLabel="" /></td>
+            <td><RemoteLookupField hideLabel label="Product Name" required value={form.product_id} query={productQuery} onQueryChange={(value) => { setProductQuery(value); setForm((current) => ({ ...current, product_id: "", batch_id: "" })); setBatchQuery(""); }} onSelect={selectAuditProduct} apiCall={apiCall} endpoint="/api/stock-audits/products" placeholder="Search by medicine name..." onError={onError} /></td>
+            <td><RemoteLookupField hideLabel label="Batch" required disabled={!form.product_id} showOptionsOnFocus value={form.batch_id} query={batchQuery} onQueryChange={(value) => { setBatchQuery(value); set("batch_id", ""); }} onSelect={selectAuditBatch} apiCall={apiCall} endpoint="/api/stock-audits/batches" params={{ product_id: form.product_id || "" }} formatOption={(batch) => `${batch.batch_no} - Stock ${batch.stock_remaining}`} placeholder={form.product_id ? "Select Batch" : "Select medicine first"} onError={onError} /></td>
+            <td><SelectField hideLabel label="Type" required value={form.quantity_type} onChange={(value) => selectAuditType(auditTypeOptions.find((option) => option.id === value))} options={auditTypeOptions} placeholder="Tablet" /></td>
             <td><Field hideLabel label="Quantity" type="number" value={form.quantity_adjusted} onChange={(v) => set("quantity_adjusted", v)} placeholder="Enter Quantity" /></td>
-            <td><LookupField hideLabel label="Select Adjustment" required value={form.adjustment_type} query={adjustmentTypeQuery} onQueryChange={(value) => { setAdjustmentTypeQuery(value); set("adjustment_type", ""); }} onSelect={selectAdjustmentType} options={adjustmentTypeOptions} placeholder="" addLabel="" /></td>
+            <td><SelectField hideLabel label="Select Adjustment" required value={form.adjustment_type} onChange={(value) => selectAdjustmentType(adjustmentTypeOptions.find((option) => option.id === value))} options={adjustmentTypeOptions} placeholder="Increase" /></td>
             <td><button className="primary">{editingAudit ? "Save" : "Add To List"}</button></td>
           </tr></tbody>
         </table>
@@ -7136,16 +7136,16 @@ function SelectField({ label, optional, value, onChange, options, placeholder, a
   );
 }
 
-function LookupField({ label, optional, required, value, query, onQueryChange, onSelect, options, placeholder, addLabel = "+ Add as New", onAdd, hideLabel = false, openOnFocus = true }) {
+function LookupField({ label, optional, required, value, query, onQueryChange, onSelect, options, placeholder, addLabel = "+ Add as New", onAdd, hideLabel = false, openOnFocus = true, showOptionsOnFocus = false, disabled = false }) {
   const [open, setOpen] = useState(false);
   const filtered = options.filter((option) => option.name.toLowerCase().includes((query || "").toLowerCase())).slice(0, 8);
   return (
     <label className="lookup-field">
       {hideLabel ? null : <span className="field-title">{label} {optional ? <small>(Optional)</small> : null}</span>}
       <div className={`input-action lookup-action ${onAdd ? "" : "no-action"}`}>
-        <input aria-label={hideLabel ? label : undefined} required={required} value={query} placeholder={placeholder ?? label} onFocus={() => { if (openOnFocus) setOpen(true); }} onChange={(event) => { onQueryChange(event.target.value); setOpen(true); }} onBlur={() => setTimeout(() => setOpen(false), 120)} />
+        <input aria-label={hideLabel ? label : undefined} disabled={disabled} required={required} value={query} placeholder={placeholder ?? label} onFocus={() => { if (openOnFocus && !disabled) setOpen(true); }} onChange={(event) => { onQueryChange(event.target.value); setOpen(true); }} onBlur={() => setTimeout(() => setOpen(false), 120)} />
         {onAdd ? <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={onAdd}>{addLabel}</button> : null}
-        {open && query ? <div className="lookup-menu">
+        {open && !disabled && (query || showOptionsOnFocus) ? <div className="lookup-menu">
           {filtered.length ? filtered.map((option) => <button type="button" key={option.id} onMouseDown={(event) => event.preventDefault()} onClick={() => { onSelect(option); setOpen(false); }}>{option.name}</button>) : <div className="empty-small">No matches found</div>}
         </div> : null}
       </div>
@@ -7154,11 +7154,12 @@ function LookupField({ label, optional, required, value, query, onQueryChange, o
   );
 }
 
-function RemoteLookupField({ apiCall, endpoint, query, params = {}, limit = 8, formatOption, onError, ...props }) {
+function RemoteLookupField({ apiCall, endpoint, query, params = {}, limit = 8, formatOption, onError, disabled = false, ...props }) {
   const [options, setOptions] = useState([]);
   const paramsKey = JSON.stringify(params);
   useEffect(() => {
-    if (!apiCall || !endpoint) return undefined;
+    setOptions([]);
+    if (!apiCall || !endpoint || disabled) return undefined;
     let active = true;
     const timer = setTimeout(async () => {
       try {
@@ -7179,8 +7180,8 @@ function RemoteLookupField({ apiCall, endpoint, query, params = {}, limit = 8, f
       active = false;
       clearTimeout(timer);
     };
-  }, [apiCall, endpoint, query, paramsKey, limit]);
-  return <LookupField {...props} query={query} options={options} />;
+  }, [apiCall, endpoint, query, paramsKey, limit, disabled]);
+  return <LookupField {...props} disabled={disabled} query={query} options={options} />;
 }
 
 function QuickAddModal({ type, initialName, productType, close, apiCall, reload, onError, onCreated }) {

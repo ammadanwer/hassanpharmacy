@@ -6,12 +6,67 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.security import CurrentUser
 from app.db.session import get_db
-from app.models.batch import Batch
+from app.models.batch import Batch, BatchStatus
 from app.models.product import Product
 from app.models.stock_audit import StockAudit, StockAuditMode
+from app.schemas.batch import BatchResponse
+from app.schemas.product import ProductResponse
 from app.schemas.stock_audit import PagedStockAuditResponse, StockAuditCreate, StockAuditResponse, StockAuditUpdate
 
 router = APIRouter()
+
+
+@router.get("/api/stock-audits/products", response_model=list[ProductResponse])
+def list_stock_audit_products(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: CurrentUser,
+    q: Optional[str] = Query(default=None),
+    limit: int = Query(default=8, ge=1, le=50),
+):
+    active_batch_exists = (
+        db.query(Batch.id)
+        .filter(
+            Batch.product_id == Product.id,
+            or_(Batch.status == BatchStatus.active, Batch.status.is_(None)),
+        )
+        .exists()
+    )
+    query = db.query(Product).filter(Product.status != "reported", active_batch_exists)
+    if q:
+        search = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Product.name.ilike(search),
+                Product.barcode.ilike(search),
+                Product.generic_name.ilike(search),
+                Product.medicine_formula.ilike(search),
+            )
+        )
+    return query.order_by(Product.name.asc(), Product.id.asc()).limit(limit).all()
+
+
+@router.get("/api/stock-audits/batches", response_model=list[BatchResponse])
+def list_stock_audit_batches(
+    product_id: int,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: CurrentUser,
+    q: Optional[str] = Query(default=None),
+    limit: int = Query(default=8, ge=1, le=50),
+):
+    query = db.query(Batch).filter(
+        Batch.product_id == product_id,
+        or_(Batch.status == BatchStatus.active, Batch.status.is_(None)),
+    )
+    if q:
+        search = f"%{q.strip()}%"
+        query = query.filter(
+            or_(
+                Batch.batch_no.ilike(search),
+                Batch.reference_batch_no.ilike(search),
+                Batch.barcode.ilike(search),
+            )
+        )
+    return query.order_by(Batch.expire_date.asc().nullslast(), Batch.id.desc()).limit(limit).all()
 
 
 def effective_audit_quantity(batch: Batch, quantity: float, quantity_type: str) -> float:
