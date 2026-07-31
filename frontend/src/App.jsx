@@ -44,6 +44,7 @@ import { api, clearSession, getStoredSession, storeSession } from "./api";
 import loginMedicalIllustration from "./assets/login-medical-illustration.png";
 import { latestBatchPriceDefaults } from "./batchPricing";
 import { buildReturnRows } from "./returnItems";
+import { saleMarginDetails, totalSaleMarginDetails } from "./saleMargin";
 import { defaultAmountReceived, salePaymentRecord, saleProfit } from "./salePayment";
 
 const routes = [
@@ -1305,6 +1306,26 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
   const totalDiscount = roundMoney(lineDiscount + checkoutDiscount);
   const totalDiscountPercent = grossAmount ? roundPercent((totalDiscount / grossAmount) * 100) : 0;
   const checkoutPayable = Math.max(0, payable - checkoutDiscount);
+  const displayedCost = displayedSaleItems.reduce((summary, displayedItem, index) => {
+    const originalItem = saleItems[index] || displayedItem;
+    if (String(originalItem.item_type || "product").toLowerCase() === "custom") return summary;
+    const margin = saleMarginDetails({
+      itemType: originalItem.item_type,
+      pricingQty: originalItem.pricing_qty ?? originalItem.total_qty,
+      totalQty: originalItem.total_qty,
+      rate: displayedItem.rate,
+      costPrice: originalItem.cost_price,
+    });
+    const currentPricingQty = Number(displayedItem.pricing_qty ?? displayedItem.total_qty ?? 0);
+    if (!summary.known || !margin.known || !Number.isFinite(currentPricingQty) || currentPricingQty < 0) {
+      return { known: false, amount: summary.amount };
+    }
+    return { known: true, amount: summary.amount + (margin.pricingUnitCost * currentPricingQty) };
+  }, { known: true, amount: 0 });
+  const overallMargin = displayedCost.known
+    ? totalSaleMarginDetails({ saleAmount: checkoutPayable, costAmount: displayedCost.amount })
+    : totalSaleMarginDetails();
+  const displayedOverallMargin = overallMargin.known ? roundPercent(overallMargin.marginPercent) : null;
   const automaticAmountReceived = defaultAmountReceived(checkoutPayable);
   const amountReceivedInput = editingSaleId || receivedAmountEdited ? paid : String(automaticAmountReceived);
   const amountReceivedValue = Number(amountReceivedInput);
@@ -1620,7 +1641,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
       total_qty: totalQty,
       stock_remaining_before_sale: batchStockRemaining,
       pricing_qty: quantity,
-      cost_price: Number(batch.cost_price || 0),
+      cost_price: batch.cost_price === null || batch.cost_price === undefined || batch.cost_price === "" ? null : Number(batch.cost_price),
       rate,
       discount_percent: "",
       discount_amount: "",
@@ -2122,15 +2143,28 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
           <div className="sale-items-title"><span>{inline ? "Sales Items" : "Purchased Items"}</span><small>{saleItems.length} {saleItems.length === 1 ? "item" : "items"}</small></div>
           {inline && editingSaleSnapshot?.date ? <div className="sale-edit-date">{formatDisplayDate(editingSaleSnapshot.date)}</div> : null}
           <div className="sale-items-table-wrap">
-            <table className="data-table sale-items-table"><thead><tr><th>Product</th><th>Quantity</th>{showCost ? <th>Cost Price</th> : null}<th>Rate</th><th>Amount</th><th>Disc. %</th><th>Disc. Amt</th><th>Payable</th><th>Action</th></tr></thead>
+            <table className="data-table sale-items-table"><thead><tr><th>Product</th><th>Quantity</th>{showCost ? <th>Cost Price / Max Disc.</th> : null}<th>Sale Price</th><th>Amount</th><th>Disc. %</th><th>Disc. Amt</th><th>Payable</th><th>Action</th></tr></thead>
               <tbody>{saleItems.length ? saleItems.map((item, index) => {
                 const editing = editingSaleItemIndex === index && saleItemEditDraft?.workspaceId === activeWorkspace.id;
                 const displayedItem = editing && saleItemEditPreview ? saleItemEditPreview : item;
                 const lockedByOtherEdit = hasPendingSaleItemEdit && !editing;
+                const margin = saleMarginDetails({
+                  itemType: item.item_type,
+                  pricingQty: item.pricing_qty ?? item.total_qty,
+                  totalQty: item.total_qty,
+                  rate: displayedItem.rate,
+                  costPrice: item.cost_price,
+                });
+                const displayedMargin = margin.known ? roundPercent(margin.marginPercent) : null;
+                const displayedMaxDiscount = margin.known ? roundPercent(margin.maxDiscountPercent) : null;
                 return <tr className={editing ? "is-editing" : ""} key={`${item.item_type || "product"}-${item.batch_id || "custom"}-${index}`}>
                   <td><div className="sale-item-product"><strong>{item.product_name}</strong><small>{item.item_type === "custom" ? "Service charge" : `Batch ${item.batch_no || "-"} · Shelf ${saleItemShelf(item)}`}</small></div></td>
                   <td>{editing && item.item_type !== "custom" ? <input className="table-input sale-quantity-input" aria-label={`Quantity for ${item.product_name}`} type="number" min="0.01" step="any" value={saleItemEditDraft.quantity} onChange={(event) => updateSaleItemEditDraft("quantity", event.target.value)} /> : <div className="sale-item-quantity"><strong>{item.item_type === "custom" ? "1 service" : `${formatCompactNumber(item.pricing_qty ?? item.total_qty)} ${displayQuantityType(item.sale_type)}`}</strong>{item.item_type === "custom" ? null : <small>{formatCompactNumber(item.total_qty)} tab. total · {formatCompactNumber(saleItemRemainingAfterCurrentSale(item))} left</small>}</div>}</td>
-                  {showCost ? <td>{plainMoney(item.cost_price)}</td> : null}
+                  {showCost ? <td><div className="sale-cost-margin">
+                    <strong>{margin.known ? plainMoney(margin.pricingUnitCost) : "-"}</strong>
+                    {margin.known ? <small>per {displayQuantityType(item.sale_type).toLowerCase()}</small> : <small>Cost unavailable</small>}
+                    {margin.known ? <span className={`sale-max-discount${displayedMargin < 0 ? " is-negative" : displayedMaxDiscount <= 5 ? " is-low" : ""}`} title={displayedMargin < 0 ? `Sale price is ${formatCompactNumber(Math.abs(displayedMargin))}% below cost; no discount is safe.` : `Maximum discount before reaching cost: ${formatCompactNumber(displayedMaxDiscount)}%`}>{displayedMargin < 0 ? `Margin ${formatCompactNumber(displayedMargin)}% · Max 0%` : `Max disc. ${formatCompactNumber(displayedMaxDiscount)}%`}</span> : null}
+                  </div></td> : null}
                   <td>{editing ? <input className="table-input" aria-label={`Rate for ${item.product_name}`} type="number" min="0.001" step="0.001" value={saleItemEditDraft.rate} onChange={(event) => updateSaleItemEditDraft("rate", event.target.value)} /> : plainMoney(item.rate)}</td>
                   <td>{plainMoney(displayedItem.amount)}</td>
                   <td>{editing ? <input className="table-input" aria-label={`Discount percent for ${item.product_name}`} type="number" min="0" max="100" step="0.01" placeholder="Disc. %" value={saleItemEditDraft.discountPercent} onChange={(event) => updateSaleItemEditDraft("discountPercent", event.target.value)} /> : formatCompactNumber(Number(item.discount_percent || 0))}</td>
@@ -2144,7 +2178,8 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
             <section className="sale-payment-panel compact-sale-payment">
               <div className="sale-payment-metrics">
                 <div><span>Subtotal</span><strong>Rs. {plainMoney(payable)}</strong></div>
-                <div><span>Payable</span><strong>Rs. {money(checkoutPayable)}</strong></div>
+                <div className="sale-payable-metric"><span>Payable</span><strong>Rs. {money(checkoutPayable)}</strong></div>
+                {showCost ? <div className={`sale-overall-margin${displayedOverallMargin == null ? " is-unavailable" : displayedOverallMargin < 0 ? " is-negative" : displayedOverallMargin <= 5 ? " is-low" : ""}`} title={overallMargin.known ? `Current profit after all discounts: Rs. ${plainMoney(overallMargin.profitAmount)}` : "Overall margin is unavailable because an item has no cost price."}><span>Overall Margin</span><strong>{overallMargin.known ? `${formatCompactNumber(displayedOverallMargin)}%` : "-"}</strong></div> : null}
               </div>
               <div className="checkout-discount compact-checkout-discount">
                 <span>Discount</span>

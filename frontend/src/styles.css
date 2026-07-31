@@ -2367,6 +2367,37 @@ main {
   line-height: 1.15;
 }
 
+.sale-cost-margin {
+  display: grid;
+  gap: 1px;
+  line-height: 1.15;
+  min-width: 120px;
+}
+
+.sale-cost-margin strong {
+  font-size: 13px;
+}
+
+.sale-cost-margin small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.sale-max-discount {
+  color: #087c57;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sale-max-discount.is-low {
+  color: #a45b00;
+}
+
+.sale-max-discount.is-negative {
+  color: #b42318;
+}
+
 .sale-item-product strong,
 .sale-item-quantity strong {
   font-size: 13px;
@@ -2569,8 +2600,21 @@ main {
   font-size: 16px;
 }
 
-.sale-payment-metrics > div:last-child strong {
+.sale-payment-metrics .sale-payable-metric strong,
+.sale-payment-metrics .sale-overall-margin strong {
   color: #0a9f6e;
+}
+
+.sale-payment-metrics .sale-overall-margin.is-low strong {
+  color: #a45b00;
+}
+
+.sale-payment-metrics .sale-overall-margin.is-negative strong {
+  color: #b42318;
+}
+
+.sale-payment-metrics .sale-overall-margin.is-unavailable strong {
+  color: var(--muted);
 }
 
 .compact-checkout-discount {
