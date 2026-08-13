@@ -92,15 +92,26 @@ def dashboard_summary(
         .one()
     )
 
-    batch_cost = case(
-        (func.coalesce(Batch.total_cost, 0) != 0, func.coalesce(Batch.total_cost, 0)),
-        else_=func.coalesce(Batch.cost_price, 0) * func.coalesce(Batch.stock_in, 0),
+    remaining_stock = case(
+        (func.coalesce(Batch.stock_remaining, 0) > 0, func.coalesce(Batch.stock_remaining, 0)),
+        else_=0,
     )
+    original_stock = func.coalesce(Batch.stock_in, 0)
+    stored_batch_cost = func.coalesce(Batch.total_cost, 0)
+    unit_cost = case(
+        (
+            and_(stored_batch_cost != 0, original_stock > 0),
+            stored_batch_cost / original_stock,
+        ),
+        else_=func.coalesce(Batch.cost_price, 0),
+    )
+    remaining_batch_cost = unit_cost * remaining_stock
+    remaining_sale_value = func.coalesce(Batch.sell_price, 0) * remaining_stock
     active_batches = Batch.status != BatchStatus.reported
     batch_totals = (
         db.query(
-            func.coalesce(func.sum(batch_cost), 0).label("total_cost"),
-            func.coalesce(func.sum((func.coalesce(Batch.sell_price, 0) * func.coalesce(Batch.stock_in, 0)) - batch_cost), 0).label("expected_profit"),
+            func.coalesce(func.sum(remaining_batch_cost), 0).label("total_cost"),
+            func.coalesce(func.sum(remaining_sale_value - remaining_batch_cost), 0).label("expected_profit"),
             func.coalesce(func.sum(case((Batch.stock_remaining > 0, 1), else_=0)), 0).label("in_stock"),
             func.coalesce(func.sum(case((Batch.stock_remaining <= 0, 1), else_=0)), 0).label("out_of_stock"),
             func.coalesce(func.sum(case((Batch.expire_date < today, 1), else_=0)), 0).label("expired"),

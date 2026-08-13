@@ -956,7 +956,7 @@ function Dashboard({ setRoute, apiCall, onError }) {
         <Kpi tone="mint" icon={<CircleDollarSign />} value={`Rs. ${referenceMoney(dashboard.today_net_sales)}`} label="Today's Net Sale" />
         <Kpi tone="cream" icon={<Calendar />} value={`Rs. ${referenceMoney(dashboard.month_revenue)}`} label="Monthly Revenue" sub={`Pending: ${referenceMoney(dashboard.month_pending)}`} actionLabel="VIEW DETAILS" onAction={() => setRoute("saleshistory")} />
         <Kpi tone="lavender" icon={<Grid2X2 />} value={formatCompactNumber(dashboard.all_products)} label="All Products" sub={`Medical: ${formatCompactNumber(dashboard.medical_products)} | Non-Medical: ${formatCompactNumber(dashboard.non_medical_products)}`} />
-        <Kpi tone="peach" icon={<Plus />} value={referenceMoney(dashboard.total_cost)} label="Total Cost" />
+        <Kpi tone="peach" icon={<Plus />} value={referenceMoney(dashboard.total_cost)} label="Current Inventory Cost" />
         <Kpi tone="mint" icon={<CircleDollarSign />} value={`Rs. ${referenceMoney(dashboard.total_expected_profit)}`} label="Total Expected Profit" />
         <article className="shortage"><strong>{formatCompactNumber(dashboard.shortage)}</strong><span>Medicine Shortage</span><button onClick={() => setRoute("medicines", { stockFilter: "low_stock" })}>Resolve Now &raquo;</button></article>
       </section>
