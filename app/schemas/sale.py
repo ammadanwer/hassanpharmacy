@@ -94,11 +94,13 @@ class SaleResponse(SaleBase):
     reference_paid_display: Optional[str] = None
     reference_due_display: Optional[str] = None
     reference_change_returned_display: Optional[str] = None
+    local_return_amount: float = 0
+    total_return_amount: float = 0
     items: list[SaleItemResponse] = []
 
 
 class ReturnableSaleResponse(SaleResponse):
-    local_return_amount: float = 0
+    pass
 
 
 class PagedSalesResponse(BaseModel):
@@ -167,6 +169,7 @@ class PagedProductSaleInvoiceHistoryResponse(BaseModel):
 class SalesSummaryResponse(BaseModel):
     gross_sales: float = 0
     total_discount: float = 0
+    sales_returns: float = 0
     net_sales: float = 0
     total_cost: float = 0
     net_revenue: float = 0

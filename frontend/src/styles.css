@@ -1802,7 +1802,7 @@ main {
 .sales-summary-strip {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(6, minmax(130px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 
 .sales-summary-metric {
@@ -1831,6 +1831,10 @@ main {
 
 .tone-blue {
   background: linear-gradient(135deg, #008fe5, #17388c);
+}
+
+.tone-coral {
+  background: linear-gradient(135deg, #f97366, #b42318);
 }
 
 .tone-navy {

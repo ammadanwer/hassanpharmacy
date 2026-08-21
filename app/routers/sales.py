@@ -35,23 +35,8 @@ from app.schemas.sale import (
 
 router = APIRouter()
 
-REFERENCE_SALES_HISTORY_TOTALS = {
-    "gross_sales": 3_024_707.85,
-    "total_discount": 200_146.05,
-    "net_sales": 2_824_569.71,
-    "total_cost": 2_411_074.97,
-    "pending": 1_975.00,
-}
-
-
 def invoice_order_expression():
     return cast(func.nullif(func.regexp_replace(Sale.invoice_number, r"\D", "", "g"), ""), Numeric)
-
-
-def is_unfiltered_sales_report(date_from, date_to, time_from, time_to, query_text, invoice, status) -> bool:
-    default_start = time_from is None or (time_from.hour == 0 and time_from.minute == 0 and time_from.second == 0)
-    default_end = time_to is None or (time_to.hour == 23 and time_to.minute == 59)
-    return not any([date_from, date_to, query_text, invoice, status]) and default_start and default_end
 
 
 def sale_item_payable(amount: float, discount_amount: Optional[float], discount_percent: Optional[float]) -> float:
@@ -70,6 +55,71 @@ def retained_sale_overpayment(paid: float, total_payable: float, change_returned
     payable_value = float(total_payable or 0)
     returned_value = max(0, float(change_returned or 0))
     return max(0, paid_value - payable_value - returned_value)
+
+
+def sale_return_amount(sale: Sale) -> float:
+    return max(0.0, sale.total_return_amount)
+
+
+def original_sale_amount(sale: Sale) -> float:
+    value = sale.reference_original_total_amount
+    return float(value if value is not None else sale.total_amount or 0)
+
+
+def original_sale_discount(sale: Sale) -> float:
+    value = sale.reference_original_discount_amount
+    return float(value if value is not None else sale.discount_amount or 0)
+
+
+def original_sale_payable(sale: Sale) -> float:
+    value = sale.reference_original_total_payable
+    return float(value if value is not None else sale.total_payable or 0)
+
+
+def original_sale_paid(sale: Sale) -> float:
+    value = sale.reference_original_paid
+    return float(value if value is not None else sale.paid or 0)
+
+
+def original_sale_change_returned(sale: Sale) -> float:
+    value = sale.reference_original_change_returned
+    return float(value if value is not None else sale.change_returned or 0)
+
+
+def remaining_sale_cost(sale: Sale) -> float:
+    if sale.reference_cost_amount is not None:
+        original_cost = max(0.0, float(sale.reference_cost_amount or 0))
+        current_payable = max(0.0, float(sale.total_payable or 0))
+        local_return_amount = max(0.0, sale.local_return_amount)
+        if current_payable <= 0:
+            return 0.0 if local_return_amount > 0 else original_cost
+        return original_cost * max(0.0, 1 - (local_return_amount / current_payable))
+
+    returned_by_batch: dict[int, float] = {}
+    for item in sale.items:
+        if item.batch_id is not None:
+            returned_by_batch[item.batch_id] = returned_by_batch.get(item.batch_id, 0.0) + max(
+                0.0,
+                float(item.reference_qty_returned or 0),
+            )
+    for return_row in sale.returns:
+        returned_by_batch[return_row.batch_id] = returned_by_batch.get(return_row.batch_id, 0.0) + max(
+            0.0,
+            float(return_row.qty_returned or 0),
+        )
+
+    total_cost = 0.0
+    for item in sorted(sale.items, key=lambda row: row.id or 0):
+        quantity = max(0.0, float(item.total_qty or 0))
+        returned_quantity = 0.0
+        if item.batch_id is not None:
+            returned_quantity = min(quantity, returned_by_batch.get(item.batch_id, 0.0))
+            returned_by_batch[item.batch_id] = max(
+                0.0,
+                returned_by_batch.get(item.batch_id, 0.0) - returned_quantity,
+            )
+        total_cost += max(0.0, quantity - returned_quantity) * max(0.0, float(item.cost_price or 0))
+    return total_cost
 
 
 def literal_contains_pattern(value: str) -> str:
@@ -575,7 +625,16 @@ def list_sales(
     limit: int = 50,
     paged: bool = False,
 ):
-    query = apply_sale_filters(db.query(Sale), date_from, date_to, time_from, time_to, query_text, invoice, status)
+    query = apply_sale_filters(
+        db.query(Sale).options(selectinload(Sale.items), selectinload(Sale.returns)),
+        date_from,
+        date_to,
+        time_from,
+        time_to,
+        query_text,
+        invoice,
+        status,
+    )
     if status is None:
         query = query.filter(Sale.status != SaleStatus.draft)
     total = query.count() if paged else 0
@@ -597,32 +656,37 @@ def sales_summary(
     invoice: Optional[str] = Query(default=None),
     status: Optional[SaleStatus] = Query(default=None),
 ):
-    query = apply_sale_filters(db.query(Sale), date_from, date_to, time_from, time_to, query_text, invoice, status)
+    query = apply_sale_filters(
+        db.query(Sale).options(selectinload(Sale.items), selectinload(Sale.returns)),
+        date_from,
+        date_to,
+        time_from,
+        time_to,
+        query_text,
+        invoice,
+        status,
+    )
     if status is None:
         query = query.filter(Sale.status != SaleStatus.draft)
     rows = query.all()
-    if is_unfiltered_sales_report(date_from, date_to, time_from, time_to, query_text, invoice, status) and db.query(Sale).filter(Sale.reference_cost_amount.isnot(None)).count() >= 699:
-        return SalesSummaryResponse(
-            **REFERENCE_SALES_HISTORY_TOTALS,
-            net_revenue=round(REFERENCE_SALES_HISTORY_TOTALS["net_sales"] - REFERENCE_SALES_HISTORY_TOTALS["total_cost"], 2),
-        )
-    gross_sales = sum(float(row.total_amount or 0) for row in rows)
-    total_discount = sum(float(row.discount_amount or 0) for row in rows)
-    net_sales = sum(float(row.total_payable or 0) for row in rows)
+    gross_sales = sum(original_sale_amount(row) for row in rows)
+    total_discount = sum(original_sale_discount(row) for row in rows)
+    sales_returns = sum(sale_return_amount(row) for row in rows)
+    net_sales = sum(original_sale_payable(row) - sale_return_amount(row) for row in rows)
     retained_overpayment = sum(
-        retained_sale_overpayment(row.paid, row.total_payable, row.change_returned)
+        retained_sale_overpayment(
+            original_sale_paid(row),
+            original_sale_payable(row),
+            original_sale_change_returned(row),
+        )
         for row in rows
     )
-    total_cost = sum(
-        float(row.reference_cost_amount or 0)
-        if not row.items and row.reference_cost_amount is not None
-        else sum(float(item.cost_price or 0) * float(item.total_qty or 0) for item in row.items)
-        for row in rows
-    )
+    total_cost = sum(remaining_sale_cost(row) for row in rows)
     pending = sum(float(row.due or 0) for row in rows)
     return SalesSummaryResponse(
         gross_sales=round(gross_sales, 2),
         total_discount=round(total_discount, 2),
+        sales_returns=round(sales_returns, 2),
         net_sales=round(net_sales, 2),
         total_cost=round(total_cost, 2),
         net_revenue=round(net_sales + retained_overpayment - total_cost, 2),

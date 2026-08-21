@@ -5721,17 +5721,19 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
   const displayRows = onFiltersChange ? rows : filteredRows;
   const effectiveRowCount = totalRows ?? displayRows.length;
   const salesTotals = useMemo(() => {
-    const grossSales = displayRows.reduce((sum, row) => sum + Number(row.total_amount || 0), 0);
-    const totalDiscount = displayRows.reduce((sum, row) => sum + Number(row.discount_amount || 0), 0);
-    const netSales = displayRows.reduce((sum, row) => sum + Number(row.total_payable || 0), 0);
+    const grossSales = displayRows.reduce((sum, row) => sum + saleRowOriginalAmount(row), 0);
+    const totalDiscount = displayRows.reduce((sum, row) => sum + saleRowOriginalDiscount(row), 0);
+    const salesReturns = displayRows.reduce((sum, row) => sum + saleRowReturnAmount(row), 0);
+    const netSales = displayRows.reduce((sum, row) => sum + saleRowOriginalPayable(row) - saleRowReturnAmount(row), 0);
     const totalCost = displayRows.reduce((sum, row) => sum + saleRowCost(row), 0);
     const pending = displayRows.reduce((sum, row) => sum + Number(row.due || 0), 0);
     const netRevenue = displayRows.reduce((sum, row) => sum + saleRowProfit(row), 0);
-    return { grossSales, totalDiscount, netSales, totalCost, netRevenue, pending };
+    return { grossSales, totalDiscount, salesReturns, netSales, totalCost, netRevenue, pending };
   }, [displayRows]);
   const displayedSalesTotals = summaryTotals ? {
     grossSales: Number(summaryTotals.gross_sales || 0),
     totalDiscount: Number(summaryTotals.total_discount || 0),
+    salesReturns: Number(summaryTotals.sales_returns || 0),
     netSales: Number(summaryTotals.net_sales || 0),
     totalCost: Number(summaryTotals.total_cost || 0),
     netRevenue: Number(summaryTotals.net_revenue || 0),
@@ -5781,6 +5783,7 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
   const salesSummaryCards = [
     ["Gross Sales", displayedSalesTotals.grossSales, "sky"],
     ["Total Discount", displayedSalesTotals.totalDiscount, "blue"],
+    ["Sales Returns", displayedSalesTotals.salesReturns, "coral"],
     ["Net Sales", displayedSalesTotals.netSales, "navy"],
     ["Total Cost", displayedSalesTotals.totalCost, "teal"],
     ["Net Revenue", displayedSalesTotals.netRevenue, "green"],
@@ -6268,12 +6271,66 @@ function formatCell(value) {
 }
 
 function saleRowCost(row) {
-  if (row.reference_cost_amount != null) return Number(row.reference_cost_amount || 0);
-  return (row.items || []).reduce((sum, item) => sum + Number(item.cost_price || 0) * Number(item.total_qty || 0), 0);
+  if (row.reference_cost_amount != null) {
+    const originalCost = Math.max(0, Number(row.reference_cost_amount || 0));
+    const currentPayable = Math.max(0, Number(row.total_payable || 0));
+    const localReturnAmount = Math.max(0, Number(row.local_return_amount || 0));
+    if (currentPayable <= 0) return localReturnAmount > 0 ? 0 : originalCost;
+    return originalCost * Math.max(0, 1 - (localReturnAmount / currentPayable));
+  }
+
+  const items = [...(row.items || [])].sort((left, right) => Number(left.id || 0) - Number(right.id || 0));
+  const returnedByBatch = new Map();
+  const batchGroups = new Map();
+  items.forEach((item) => {
+    if (item.batch_id == null) return;
+    const key = String(item.batch_id);
+    const referenceReturned = Math.max(0, Number(item.reference_qty_returned || 0));
+    const actualReturned = Math.max(0, Number(item.qty_returned || 0) - referenceReturned);
+    const group = batchGroups.get(key) || { reference: 0, actual: 0 };
+    group.reference += referenceReturned;
+    group.actual = Math.max(group.actual, actualReturned);
+    batchGroups.set(key, group);
+  });
+  batchGroups.forEach((group, key) => returnedByBatch.set(key, group.reference + group.actual));
+
+  return items.reduce((sum, item) => {
+    const quantity = Math.max(0, Number(item.total_qty || 0));
+    let returnedQuantity = 0;
+    if (item.batch_id != null) {
+      const key = String(item.batch_id);
+      returnedQuantity = Math.min(quantity, returnedByBatch.get(key) || 0);
+      returnedByBatch.set(key, Math.max(0, (returnedByBatch.get(key) || 0) - returnedQuantity));
+    }
+    return sum + Math.max(0, quantity - returnedQuantity) * Math.max(0, Number(item.cost_price || 0));
+  }, 0);
+}
+
+function saleRowReturnAmount(row) {
+  const returnAmount = Number(row.total_return_amount ?? 0);
+  return Math.max(0, Number.isFinite(returnAmount) ? returnAmount : 0);
+}
+
+function saleRowOriginalAmount(row) {
+  return Number(row.reference_original_total_amount ?? row.total_amount ?? 0);
+}
+
+function saleRowOriginalDiscount(row) {
+  return Number(row.reference_original_discount_amount ?? row.discount_amount ?? 0);
+}
+
+function saleRowOriginalPayable(row) {
+  return Number(row.reference_original_total_payable ?? row.total_payable ?? 0);
 }
 
 function saleRowProfit(row) {
-  return saleProfit(row.total_payable, row.paid, row.change_returned, saleRowCost(row));
+  return saleProfit(
+    saleRowOriginalPayable(row),
+    row.reference_original_paid ?? row.paid,
+    row.reference_original_change_returned ?? row.change_returned,
+    saleRowCost(row),
+    saleRowReturnAmount(row),
+  );
 }
 
 function formatSalesHistoryCell(row, key) {
@@ -6571,12 +6628,11 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
     return `Till ${formatDisplayDate(today())}`;
   })();
   const totals = summary || {
-    grossSales: rows.reduce((sum, row) => sum + Number(row.total_amount || 0), 0),
-    totalDiscount: rows.reduce((sum, row) => sum + Number(row.discount_amount || 0), 0),
-    totalCost: rows.reduce((sum, row) => {
-      if (row.reference_cost_amount != null) return sum + Number(row.reference_cost_amount || 0);
-      return sum + (row.items || []).reduce((itemSum, item) => itemSum + Number(item.cost_price || 0) * Number(item.total_qty || 0), 0);
-    }, 0),
+    grossSales: rows.reduce((sum, row) => sum + saleRowOriginalAmount(row), 0),
+    totalDiscount: rows.reduce((sum, row) => sum + saleRowOriginalDiscount(row), 0),
+    salesReturns: rows.reduce((sum, row) => sum + saleRowReturnAmount(row), 0),
+    netSales: rows.reduce((sum, row) => sum + saleRowOriginalPayable(row) - saleRowReturnAmount(row), 0),
+    totalCost: rows.reduce((sum, row) => sum + saleRowCost(row), 0),
     pending: rows.reduce((sum, row) => sum + Number(row.due || 0), 0),
   };
   const netRevenue = Number(totals.netRevenue ?? rows.reduce((sum, row) => sum + saleRowProfit(row), 0));
@@ -6632,9 +6688,11 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
           <tbody>${tableRows}</tbody>
         </table>
         <div class="totals">
-          <div><span>Total Sales:</span><strong>${htmlEscape(rupees(totals.grossSales || 0))}</strong></div>
-          <div><span>Total Cost:</span><strong>${htmlEscape(rupees(totals.totalCost || 0))}</strong></div>
+          <div><span>Gross Sales:</span><strong>${htmlEscape(rupees(totals.grossSales || 0))}</strong></div>
           <div><span>Total Discount:</span><strong>${htmlEscape(rupees(totals.totalDiscount || 0))}</strong></div>
+          <div><span>Sales Returns:</span><strong>${htmlEscape(rupees(totals.salesReturns || 0))}</strong></div>
+          <div><span>Net Sales:</span><strong>${htmlEscape(rupees(totals.netSales || 0))}</strong></div>
+          <div><span>Total Cost:</span><strong>${htmlEscape(rupees(totals.totalCost || 0))}</strong></div>
           <div><span>Net Revenue:</span><strong>${htmlEscape(rupees(netRevenue))}</strong></div>
           <div><span>Pending:</span><strong>${htmlEscape(rupees(totals.pending || 0))}</strong></div>
         </div>
@@ -6658,6 +6716,7 @@ function printTable(title, rows, columns, options = {}) {
   const summaryHtml = summary ? `<div class="summary">
     <div><span>Gross Sales</span><strong>Rs. ${htmlEscape(money(summary.grossSales))}</strong></div>
     <div><span>Total Discount</span><strong>Rs. ${htmlEscape(money(summary.totalDiscount))}</strong></div>
+    <div><span>Sales Returns</span><strong>Rs. ${htmlEscape(money(summary.salesReturns))}</strong></div>
     <div><span>Net Sales</span><strong>Rs. ${htmlEscape(money(summary.netSales))}</strong></div>
     <div><span>Total Cost</span><strong>Rs. ${htmlEscape(money(summary.totalCost))}</strong></div>
     <div><span>Net Revenue</span><strong>Rs. ${htmlEscape(money(summary.netRevenue))}</strong></div>
@@ -6674,7 +6733,7 @@ function printTable(title, rows, columns, options = {}) {
           h1 { font-size: 22px; margin: 0 0 4px; }
           .brand p, .software { color: #5f6873; font-size: 12px; margin: 3px 0; }
           .meta { color: #5f6873; font-size: 12px; margin-bottom: 18px; }
-          .summary { border: 1px solid #cfd5dc; display: grid; grid-template-columns: repeat(6, 1fr); margin-bottom: 18px; }
+          .summary { border: 1px solid #cfd5dc; display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 18px; }
           .summary div { border-right: 1px solid #cfd5dc; display: grid; gap: 4px; padding: 8px; }
           .summary div:last-child { border-right: 0; }
           .summary span { color: #5f6873; font-size: 10px; font-weight: 700; }

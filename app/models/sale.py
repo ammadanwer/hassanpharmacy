@@ -80,3 +80,7 @@ class Sale(Base, IdIntPK, TimestampMixin):
     @property
     def local_return_amount(self) -> float:
         return sum(float(row.amount or 0) for row in self.returns)
+
+    @property
+    def total_return_amount(self) -> float:
+        return max(0.0, float(self.reference_return_amount or 0)) + self.local_return_amount

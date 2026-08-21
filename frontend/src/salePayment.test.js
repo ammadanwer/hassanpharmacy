@@ -50,3 +50,7 @@ test("keeps invoice profit based on payable when payment is partial", () => {
   assert.equal(retainedSaleOverpayment(7.2, 5, 0), 0);
   assert.equal(saleProfit(7.2, 5, 0, 6.12).toFixed(2), "1.08");
 });
+
+test("subtracts sales returns from profit", () => {
+  assert.equal(saleProfit(90, 90, 0, 24, 36).toFixed(2), "30.00");
+});

@@ -33,8 +33,8 @@ export function retainedSaleOverpayment(totalPayable, amountReceived, changeRetu
   return Math.max(0, paid - payable - returned);
 }
 
-export function saleProfit(totalPayable, amountReceived, changeReturned, cost) {
-  return finiteAmount(totalPayable)
+export function saleProfit(totalPayable, amountReceived, changeReturned, cost, salesReturns = 0) {
+  return finiteAmount(totalPayable) - Math.max(0, finiteAmount(salesReturns))
     + retainedSaleOverpayment(totalPayable, amountReceived, changeReturned)
     - finiteAmount(cost);
 }
