@@ -638,7 +638,7 @@ def list_sales(
     if status is None:
         query = query.filter(Sale.status != SaleStatus.draft)
     total = query.count() if paged else 0
-    items = query.order_by(invoice_order_expression().desc(), Sale.date.desc(), Sale.id.desc()).offset(skip).limit(limit).all()
+    items = query.order_by(Sale.date.desc(), Sale.time.desc(), Sale.id.desc()).offset(skip).limit(limit).all()
     if paged:
         return PagedSalesResponse(items=items, total=total, skip=skip, limit=limit)
     return items

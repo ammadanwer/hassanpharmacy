@@ -1750,6 +1750,12 @@ main {
   font-size: 16px;
 }
 
+.sales-history-report .report-search-note {
+  color: #52606d;
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
 .print-options-modal {
   background: #fff;
   border-radius: 4px;

@@ -5166,18 +5166,22 @@ function SalesHistoryPage({ data, apiCall, onError, user, onDuplicate }) {
       skip: String(overrides.skip ?? (((filters.page || 1) - 1) * pageSize)),
       limit: String(overrides.limit ?? pageSize),
     });
-    if (filters.dateMode === "range") {
-      if (filters.dateFrom) params.set("date_from", filters.dateFrom);
-      if (filters.dateTo) params.set("date_to", filters.dateTo);
-    } else if (filters.date) {
-      params.set("date_from", filters.date);
-      params.set("date_to", filters.date);
+    const search = filters.search?.trim();
+    if (search) {
+      params.set("q", search);
+    } else {
+      if (filters.dateMode === "range") {
+        if (filters.dateFrom) params.set("date_from", filters.dateFrom);
+        if (filters.dateTo) params.set("date_to", filters.dateTo);
+      } else if (filters.date) {
+        params.set("date_from", filters.date);
+        params.set("date_to", filters.date);
+      }
+      const timeFrom = normalizeTimeForApi(filters.timeFrom);
+      const timeTo = normalizeTimeForApi(filters.timeTo);
+      if (timeFrom) params.set("time_from", `${timeFrom}:00`);
+      if (timeTo) params.set("time_to", `${timeTo}:00`);
     }
-    const timeFrom = normalizeTimeForApi(filters.timeFrom);
-    const timeTo = normalizeTimeForApi(filters.timeTo);
-    if (timeFrom) params.set("time_from", `${timeFrom}:00`);
-    if (timeTo) params.set("time_to", `${timeTo}:00`);
-    if (filters.search?.trim()) params.set("q", filters.search.trim());
     if (filters.status && filters.status !== "all") params.set("status", filters.status);
     return params;
   }, []);
@@ -5195,12 +5199,13 @@ function SalesHistoryPage({ data, apiCall, onError, user, onDuplicate }) {
         apiCall(`/api/sales?${params.toString()}`),
         apiCall(`/api/reports/sales-summary?${summaryParams.toString()}`),
       ]);
+      if (latestFiltersRef.current !== filters) return;
       const page = unpackPaged(pageRows);
       setRows(page.items);
       setTotalRows(page.total);
       setSummary(totals);
     } catch (error) {
-      onError(error);
+      if (latestFiltersRef.current === filters) onError(error);
     }
   }, [apiCall, onError, salesParamsForFilters]);
   const loadPrintableSales = useCallback(async (filters) => {
@@ -5730,6 +5735,7 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
   const [timeFrom, setTimeFrom] = useState("12:00 AM");
   const [timeTo, setTimeTo] = useState("11:59 PM");
   const [search, setSearch] = useState("");
+  const allTimeSearch = salesSummary && Boolean(search.trim());
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -5760,7 +5766,7 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
     const inTime = !showTimeFilters || rowTime == null || ((fromTime == null || rowTime >= fromTime) && (toTime == null || rowTime <= toTime));
     const inStatus = !salesSummary || status === "all" || row.status === status;
     const text = `${Object.values(row).join(" ")} ${(row.items || []).map((item) => Object.values(item).join(" ")).join(" ")}`.toLowerCase();
-    return inDate && inTime && inStatus && (!search.trim() || text.includes(search.trim().toLowerCase()));
+    return (allTimeSearch || (inDate && inTime)) && inStatus && (!search.trim() || text.includes(search.trim().toLowerCase()));
   }), [rows, dateMode, date, dateFrom, dateTo, timeFrom, timeTo, search, salesSummary, status, showTimeFilters]);
   const displayRows = onFiltersChange ? rows : filteredRows;
   const effectiveRowCount = totalRows ?? displayRows.length;
@@ -5801,7 +5807,7 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
       const rowsToPrint = shouldPrintEntire && onPrintRows ? await onPrintRows({ dateMode, date, dateFrom, dateTo, timeFrom, timeTo, search, status, page, pageSize }) : displayRows;
       const summaryToPrint = shouldPrintSummary ? (shouldPrintEntire ? displayedSalesTotals : salesTotals) : null;
       if (title === "Sales History") {
-        printSalesHistoryReport(rowsToPrint, summaryToPrint, { dateMode, date, dateFrom, dateTo, profile });
+        printSalesHistoryReport(rowsToPrint, summaryToPrint, { dateMode, date, dateFrom, dateTo, search, profile });
       } else {
         printTable(title, rowsToPrint, columns, { summary: summaryToPrint, formatValue: printFormatValue, profile });
       }
@@ -5812,17 +5818,17 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
   }
   const activeFilters = { dateMode, date, dateFrom, dateTo, timeFrom, timeTo, search, status, page, pageSize };
   const dateControls = dateMode === "range" ? <>
-    <label><span className="field-title">From Date</span><input type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} /></label>
-    <label><span className="field-title">To Date</span><input type="date" value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} /></label>
-  </> : <label><span className="field-title">Date</span><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setPage(1); }} /></label>;
+    <label><span className="field-title">From Date</span><input type="date" disabled={allTimeSearch} value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} /></label>
+    <label><span className="field-title">To Date</span><input type="date" disabled={allTimeSearch} value={dateTo} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} /></label>
+  </> : <label><span className="field-title">Date</span><input type="date" disabled={allTimeSearch} value={date} onChange={(event) => { setDate(event.target.value); setPage(1); }} /></label>;
   const timeControls = showTimeFilters ? <>
-    <label><span className="field-title">Time</span><input type="tel" placeholder="hh:mm (a|p)m" value={timeFrom} onChange={(event) => { setTimeFrom(event.target.value); setPage(1); }} onBlur={() => setTimeFrom((value) => formatTimeInput(value, "12:00 AM"))} /></label>
-    <label><span className="field-title">&nbsp;</span><input type="tel" placeholder="hh:mm (a|p)m" value={timeTo} onChange={(event) => { setTimeTo(event.target.value); setPage(1); }} onBlur={() => setTimeTo((value) => formatTimeInput(value, "11:59 PM"))} /></label>
+    <label><span className="field-title">Time</span><input type="tel" disabled={allTimeSearch} placeholder="hh:mm (a|p)m" value={timeFrom} onChange={(event) => { setTimeFrom(event.target.value); setPage(1); }} onBlur={() => setTimeFrom((value) => formatTimeInput(value, "12:00 AM"))} /></label>
+    <label><span className="field-title">&nbsp;</span><input type="tel" disabled={allTimeSearch} placeholder="hh:mm (a|p)m" value={timeTo} onChange={(event) => { setTimeTo(event.target.value); setPage(1); }} onBlur={() => setTimeTo((value) => formatTimeInput(value, "11:59 PM"))} /></label>
   </> : null;
   const searchControls = inputs.map((placeholder) => <input key={placeholder} placeholder={placeholder} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} />);
   const radioControls = <div className="tabs report-tabs">{radios.map((radio) => {
     const mode = radio.toLowerCase().includes("range") ? "range" : "single";
-    return <label key={radio}><input type="radio" value={mode} checked={dateMode === mode} onChange={() => changeDateMode(mode)} /> {radio}</label>;
+    return <label key={radio}><input type="radio" value={mode} disabled={allTimeSearch} checked={dateMode === mode} onChange={() => changeDateMode(mode)} /> {radio}</label>;
   })}</div>;
   const salesSummaryCards = [
     ["Gross Sales", displayedSalesTotals.grossSales, "sky"],
@@ -5860,6 +5866,7 @@ function ReportPage({ title, radios, inputs, rows, columns, render, printFormatV
             />
             <label className="search-field report-search">{searchControls}<Search size={20} /></label>
           </div>
+          {allTimeSearch ? <p className="report-search-note" role="status">Searching all dates · Newest first. Clear the search to use date and time filters.</p> : null}
         </div>
       ) : (
         <>
@@ -6666,6 +6673,7 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
   const rupeesDisplay = (displayValue, fallbackValue) => `Rs. ${displayValue != null && displayValue !== "" ? displayValue : fixed(fallbackValue)}`;
   const percentDisplay = (displayValue, fallbackValue) => `${displayValue != null && displayValue !== "" ? displayValue : fixed(fallbackValue)}%`;
   const reportDate = (() => {
+    if (filters.search?.trim()) return `All dates · Search: ${filters.search.trim()}`;
     if (filters.dateMode === "range" && filters.dateFrom && filters.dateTo) return `${formatDisplayDate(filters.dateFrom)} to ${formatDisplayDate(filters.dateTo)}`;
     if (filters.dateMode === "range" && filters.dateFrom) return `From ${formatDisplayDate(filters.dateFrom)}`;
     if (filters.dateMode === "range" && filters.dateTo) return `Till ${formatDisplayDate(filters.dateTo)}`;

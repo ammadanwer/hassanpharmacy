@@ -1,0 +1,99 @@
+{
+  "url": "http://127.0.0.1:5173/pms/dashboard/saleshistory",
+  "title": "Hassan Pharmacy",
+  "headings": [],
+  "buttons": [
+    "Dashboard",
+    "Sales",
+    "New Sale",
+    "Return Item",
+    "Sales History",
+    "Return History",
+    "Customer History",
+    "Inventory",
+    "Staff Management",
+    "Shift Management",
+    "Daily Expense",
+    "Settings",
+    "Get Technical Help",
+    "Collapse sidebar",
+    "Add New Sale",
+    "Open account menu",
+    "Print Sales History"
+  ],
+  "inputs": [
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "single",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "range",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "date",
+      "placeholder": "",
+      "value": "2000-01-01",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "date",
+      "placeholder": "",
+      "value": "2000-01-02",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "tel",
+      "placeholder": "hh:mm (a|p)m",
+      "value": "01:00 PM",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "tel",
+      "placeholder": "hh:mm (a|p)m",
+      "value": "02:00 PM",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "",
+      "value": "All",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Search by Invoice ID/Medicine/Customer Name...",
+      "value": "   ",
+      "text": ""
+    }
+  ],
+  "headers": [],
+  "text": "H\n\nPharmacy Management System\n\nAdd New Sale\nDate\nDate Range\nFrom Date\nTo Date\nTime\n \nPrint Sales History\nGross Sales\nRs. 0.00\nTotal Discount\nRs. 0.00\nSales Returns\nRs. 0.00\nNet Sales\nRs. 0.00\nTotal Cost\nRs. 0.00\nNet Revenue\nRs. 0.00\nPending\nRs. 0.00\n\nNo data found.",
+  "evalResults": {
+    "beforeClickFile": {
+      "passed": true,
+      "realDockerApi": true,
+      "readOnly": true,
+      "customerSearchAllDates": true,
+      "medicineSearchAllDates": true,
+      "summaryAllDates": true,
+      "paginationNewestFirst": true,
+      "printAllDates": true,
+      "dateAndTimeRestoredOnClear": true,
+      "customerMatches": 45,
+      "medicineMatches": 7
+    }
+  }
+}
