@@ -1,0 +1,231 @@
+{
+  "url": "http://127.0.0.1:5173/pms/dashboard/batch",
+  "title": "Hassan Pharmacy",
+  "headings": [],
+  "buttons": [
+    "Dashboard",
+    "Sales",
+    "Inventory",
+    "Batch",
+    "Stock Audit",
+    "Supplier",
+    "Category",
+    "Shelf",
+    "Staff Management",
+    "Shift Management",
+    "Daily Expense",
+    "Settings",
+    "Get Technical Help",
+    "Collapse sidebar",
+    "Add New Sale",
+    "Open account menu",
+    "Add New Batch",
+    "Print Batch History",
+    "Report",
+    "Edit",
+    "Notify",
+    "< BACK",
+    "1",
+    "NEXT >"
+  ],
+  "inputs": [
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "date",
+      "placeholder": "",
+      "value": "",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "",
+      "value": "All",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "",
+      "value": "All Stock",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Search...",
+      "value": "QA-BATCH-CONFLICT-1795965082448",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "checkbox",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "",
+      "value": "50",
+      "text": ""
+    }
+  ],
+  "headers": [
+    [
+      "Supplier Invoice no.",
+      "Shelf No.",
+      "Name",
+      "Stock In",
+      "Stock Out",
+      "Stock Remaining",
+      "Sell Price",
+      "Cost Price",
+      "Total Cost",
+      "Expire Date",
+      "Actions"
+    ]
+  ],
+  "text": "H\n\nPharmacy Management System\n\nAdd New Sale\nActive\nReported\nDate\nDate Range\nDate\nAdded By\nUpdated By\nStock Status\nSome batch medicines are\nexpired.\nSome batch medicines are\nnear expiration.\nExpired Medicines (75)\nNear Expiry Medicines (45)\nAdd New Batch\nPrint Batch History\nSupplier Invoice no.\tShelf No.\tName\tStock In\tStock Out\tStock Remaining\tSell Price\tCost Price\tTotal Cost\tExpire Date\tActions\n-\t-\tQA-BATCH-CONFLICT-1795965082448\t25.00\t10\t15\t5\t2\t50.00\t-\t\n\nTotal\t-\t-\t25\t10\t15\t-\t-\t50.00\t-\t-\n< BACK\n1\nNEXT >\nRows per page\n1-1 of 1",
+  "evalResults": {
+    "beforeClickFile": {
+      "passed": true,
+      "realDockerApi": true,
+      "productId": 300,
+      "batchId": 220,
+      "conflictText": "This batch changed since you opened it. Close and reopen the batch to review the latest stock before saving.",
+      "staleEditBlocked": true,
+      "restockPreserved": true,
+      "freshPriceEdit": true,
+      "freshStockEdit": true,
+      "writes": [
+        {
+          "status": 409,
+          "payload": {
+            "product_id": 300,
+            "batch_no": "QA-BATCH-CONFLICT-1795965082448",
+            "supplier_id": null,
+            "supplier_invoice_no": null,
+            "product_type": "medical",
+            "box_quantity": null,
+            "units_per_box": 1,
+            "items_per_unit": 1,
+            "price_basis": "tablet",
+            "entered_cost_price": 2,
+            "entered_sell_price": 4,
+            "cost_price": 2,
+            "sell_price": 4,
+            "cost_price_per_box": 2,
+            "boxes_price": 4,
+            "total_cost": 20,
+            "shelf_id": null,
+            "expire_date": null,
+            "status": "active",
+            "expected_updated_at": "2026-11-29T15:11:22.610400"
+          }
+        },
+        {
+          "status": 200,
+          "payload": {
+            "product_id": 300,
+            "batch_no": "QA-BATCH-CONFLICT-1795965082448",
+            "supplier_id": null,
+            "supplier_invoice_no": null,
+            "product_type": "medical",
+            "box_quantity": null,
+            "units_per_box": 1,
+            "items_per_unit": 1,
+            "price_basis": "tablet",
+            "entered_cost_price": 2,
+            "entered_sell_price": 5,
+            "cost_price": 2,
+            "sell_price": 5,
+            "cost_price_per_box": 2,
+            "boxes_price": 5,
+            "total_cost": 40,
+            "shelf_id": null,
+            "expire_date": null,
+            "status": "active",
+            "expected_updated_at": "2026-11-29T15:11:23.006071"
+          }
+        },
+        {
+          "status": 200,
+          "payload": {
+            "product_id": 300,
+            "batch_no": "QA-BATCH-CONFLICT-1795965082448",
+            "supplier_id": null,
+            "supplier_invoice_no": null,
+            "product_type": "medical",
+            "box_quantity": null,
+            "units_per_box": 1,
+            "items_per_unit": 1,
+            "stock_in": 25,
+            "price_basis": "tablet",
+            "entered_cost_price": 2,
+            "entered_sell_price": 5,
+            "cost_price": 2,
+            "sell_price": 5,
+            "cost_price_per_box": 2,
+            "boxes_price": 5,
+            "total_cost": 50,
+            "shelf_id": null,
+            "expire_date": null,
+            "status": "active",
+            "expected_updated_at": "2026-11-29T15:11:23.724909"
+          }
+        }
+      ]
+    }
+  }
+}

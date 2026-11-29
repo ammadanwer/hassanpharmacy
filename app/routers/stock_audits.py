@@ -16,6 +16,16 @@ from app.schemas.stock_audit import PagedStockAuditResponse, StockAuditCreate, S
 router = APIRouter()
 
 
+def lock_audit_batches(db: Session, batch_ids: set[int]) -> dict[int, Batch]:
+    # Use the same batch-row locks as sales, returns and batch edits. Stable
+    # ordering also keeps bulk adjustments from deadlocking one another.
+    return {
+        batch.id: batch for batch in db.query(Batch)
+        .filter(Batch.id.in_(batch_ids)).order_by(Batch.id)
+        .with_for_update().populate_existing().all()
+    }
+
+
 @router.get("/api/stock-audits/products", response_model=list[ProductResponse])
 def list_stock_audit_products(
     db: Annotated[Session, Depends(get_db)],
@@ -143,7 +153,7 @@ def list_stock_audits(
 
 @router.post("/api/stock-audits", response_model=StockAuditResponse, status_code=201)
 def create_stock_audit(audit_in: StockAuditCreate, db: Annotated[Session, Depends(get_db)], current_user: CurrentUser):
-    batch = db.get(Batch, audit_in.batch_id)
+    batch = lock_audit_batches(db, {audit_in.batch_id}).get(audit_in.batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     if batch.product_id != audit_in.product_id:
@@ -176,9 +186,10 @@ def create_stock_audits_bulk(
 ):
     if not audits_in:
         raise HTTPException(status_code=400, detail="No stock audits provided")
+    batches = lock_audit_batches(db, {audit.batch_id for audit in audits_in})
     created = []
     for audit_in in audits_in:
-        batch = db.get(Batch, audit_in.batch_id)
+        batch = batches.get(audit_in.batch_id)
         if not batch:
             raise HTTPException(status_code=404, detail="Batch not found")
         if batch.product_id != audit_in.product_id:
@@ -212,18 +223,19 @@ def update_stock_audit(
     db: Annotated[Session, Depends(get_db)],
     current_user: CurrentUser,
 ):
-    audit = db.get(StockAudit, audit_id)
+    audit = db.query(StockAudit).filter(StockAudit.id == audit_id).with_for_update().populate_existing().first()
     if not audit:
         raise HTTPException(status_code=404, detail="Stock audit not found")
-    old_batch = db.get(Batch, audit.batch_id)
+    batch_id = audit_in.batch_id if audit_in.batch_id is not None else audit.batch_id
+    batches = lock_audit_batches(db, {audit.batch_id, batch_id})
+    old_batch = batches.get(audit.batch_id)
     if not old_batch:
         raise HTTPException(status_code=404, detail="Original batch not found")
 
     product_id = audit_in.product_id if audit_in.product_id is not None else audit.product_id
-    batch_id = audit_in.batch_id if audit_in.batch_id is not None else audit.batch_id
     quantity_type = audit_in.quantity_type or audit.quantity_type
     adjustment_type = audit_in.adjustment_type or audit.adjustment_type
-    new_batch = db.get(Batch, batch_id)
+    new_batch = batches.get(batch_id)
     if not new_batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     if new_batch.product_id != product_id:
@@ -261,10 +273,10 @@ def update_stock_audit(
 
 @router.delete("/api/stock-audits/{audit_id}", status_code=204)
 def delete_stock_audit(audit_id: int, db: Annotated[Session, Depends(get_db)], current_user: CurrentUser):
-    audit = db.get(StockAudit, audit_id)
+    audit = db.query(StockAudit).filter(StockAudit.id == audit_id).with_for_update().populate_existing().first()
     if not audit:
         raise HTTPException(status_code=404, detail="Stock audit not found")
-    batch = db.get(Batch, audit.batch_id)
+    batch = lock_audit_batches(db, {audit.batch_id}).get(audit.batch_id)
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     reverse_audit_from_batch(batch, audit)

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -291,13 +291,30 @@ def create_batch(batch_in: BatchCreate, db: Annotated[Session, Depends(get_db)],
 
 @router.put("/api/batches/{batch_id}", response_model=BatchResponse)
 def update_batch(batch_id: int, batch_in: BatchUpdate, db: Annotated[Session, Depends(get_db)], current_user: CurrentUser):
-    batch = db.get(Batch, batch_id)
+    batch = db.query(Batch).filter(Batch.id == batch_id).with_for_update().populate_existing().first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
+    changes = batch_in.model_dump(exclude_unset=True)
+    expected_updated_at = changes.pop("expected_updated_at", None)
+    if "stock_out" in changes or "stock_remaining" in changes:
+        raise HTTPException(status_code=409, detail="This form uses an older stock update format. Refresh the page and reopen the batch before saving.")
+    if expected_updated_at is not None:
+        def utc_naive(value):
+            return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+        if utc_naive(expected_updated_at) != utc_naive(batch.updated_at):
+            raise HTTPException(status_code=409, detail="This batch changed since you opened it. Close and reopen the batch to review the latest stock before saving.")
+    elif "stock_in" in changes or ("product_id" in changes and changes["product_id"] != batch.product_id):
+        raise HTTPException(status_code=409, detail="Refresh the page and reopen the batch before changing stock.")
+
+    if "stock_in" in changes:
+        if changes["stock_in"] < batch.stock_out:
+            raise HTTPException(status_code=400, detail="Total stock cannot be less than already sold or adjusted stock.")
+        changes["stock_remaining"] = changes["stock_in"] - batch.stock_out
     old_product_id = batch.product_id
     old_stock_in = float(batch.stock_in or 0)
     old_stock_remaining = float(batch.stock_remaining or 0)
-    for field, value in batch_in.model_dump(exclude_unset=True).items():
+    for field, value in changes.items():
         setattr(batch, field, value)
     batch.updated_by = current_user.id
     if old_product_id != batch.product_id:
@@ -317,7 +334,7 @@ def update_batch(batch_id: int, batch_in: BatchUpdate, db: Annotated[Session, De
 
 @router.delete("/api/batches/{batch_id}")
 def delete_batch(batch_id: int, db: Annotated[Session, Depends(get_db)], current_user: CurrentUser):
-    batch = db.get(Batch, batch_id)
+    batch = db.query(Batch).filter(Batch.id == batch_id).with_for_update().populate_existing().first()
     if not batch:
         raise HTTPException(status_code=404, detail="Batch not found")
     if batch.status != BatchStatus.reported:

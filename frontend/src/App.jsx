@@ -44,6 +44,7 @@ import {
 import { api, clearSession, getStoredSession, storeSession } from "./api";
 import loginMedicalIllustration from "./assets/login-medical-illustration.png";
 import { latestBatchPriceDefaults } from "./batchPricing";
+import { batchEditPayload } from "./batchEditing";
 import { buildReturnRows } from "./returnItems";
 import { saleMarginDetails, totalSaleMarginDetails } from "./saleMargin";
 import { defaultAmountReceived, salePaymentRecord, saleProfit } from "./salePayment";
@@ -6970,6 +6971,8 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
   const [productQuery, setProductQuery] = useState(storedDraft?.productQuery ?? selectedInitialProduct?.name ?? row?.product_name ?? "");
   const [invoiceTouched, setInvoiceTouched] = useState(storedDraft?.invoiceTouched ?? Boolean(row?.supplier_invoice_no));
   const [quickAdd, setQuickAdd] = useState(null);
+  const [batchSaveConflict, setBatchSaveConflict] = useState("");
+  const [savingBatch, setSavingBatch] = useState(false);
   const productPriceLookupSequence = useRef(0);
   const priceEditVersion = useRef(0);
   const set = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -7096,6 +7099,7 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
 
   async function submit(event) {
     event.preventDefault();
+    if (savingBatch || batchSaveConflict) return;
     const matchedSupplier = data.suppliers.find((supplier) => supplier.name.toLowerCase() === supplierQuery.trim().toLowerCase());
     const productId = form.product_id;
     const supplierId = form.supplier_id || matchedSupplier?.id;
@@ -7107,7 +7111,11 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
     const tabletsPerBox = Number(form.tablets_per_box || 1) || 1;
     const units = 1;
     const items = tabletsPerBox;
-    const stock = form.stock_in ? Number(form.stock_in) : boxes * tabletsPerBox;
+    const stock = form.stock_in !== "" && form.stock_in != null ? Number(form.stock_in) : boxes * tabletsPerBox;
+    if (!Number.isInteger(stock) || stock < 0 || (editing && (form.stock_in === "" || form.stock_in == null))) {
+      onError(new Error("Enter a valid whole number for Total Stock."));
+      return;
+    }
     const batchNo = form.batch_no || generatedBatchNo(productId, form.supplier_invoice_no);
     const stockOut = editing ? Number(row.stock_out || 0) : 0;
     const stockRemaining = editing ? stock - stockOut : stock;
@@ -7156,13 +7164,17 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
       expire_date: form.expire_date || null,
       status: form.status || "active",
     };
+    setSavingBatch(true);
     try {
-      await apiCall(editing ? `/api/batches/${row.id}` : "/api/batches", { method: editing ? "PUT" : "POST", body: JSON.stringify(normalizedPayload) });
+      await apiCall(editing ? `/api/batches/${row.id}` : "/api/batches", { method: editing ? "PUT" : "POST", body: JSON.stringify(editing ? batchEditPayload(row, normalizedPayload) : normalizedPayload) });
       if (!editing) clearAddBatchDraft();
       close();
       await reload();
     } catch (error) {
-      onError(error);
+      if (error.status === 409) setBatchSaveConflict(error.message);
+      else onError(error);
+    } finally {
+      setSavingBatch(false);
     }
   }
   const currentPriceBasis = normalizedPriceBasis(form.price_basis);
@@ -7180,6 +7192,7 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
     <div className="modal-backdrop">
       <form className="batch-modal" onSubmit={submit}>
         <div className="modal-head"><h2>{editing ? "Edit Batch" : "Add Batch"}</h2><button type="button" onClick={close}><X /></button></div>
+        {batchSaveConflict ? <div className="notice" role="alert">{batchSaveConflict}</div> : null}
         <div className="modal-body">
           <Field label="Supplier Invoice No." value={form.supplier_invoice_no || ""} onChange={(v) => { setInvoiceTouched(true); set("supplier_invoice_no", v); }} placeholder="Enter Invoice no. of Supplier" />
           <LookupField label="Supplier" value={form.supplier_id || ""} query={supplierQuery} onQueryChange={(value) => { setSupplierQuery(value); set("supplier_id", ""); }} onSelect={selectBatchSupplier} options={data.suppliers.filter((supplier) => supplier.status !== "inactive")} placeholder="Supplier" onAdd={() => setQuickAdd({ type: "supplier", initialName: supplierQuery })} />
@@ -7190,7 +7203,7 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
           }} onSelect={selectBatchProduct} apiCall={apiCall} endpoint="/api/products" params={{ status: "active" }} placeholder="Name" onAdd={() => setQuickAdd({ type: "product", initialName: productQuery })} onError={onError} />
           <Field label="Total Boxes" type="number" value={form.box_quantity || ""} onChange={(v) => setStockDimension("box_quantity", v)} placeholder="Add no. of boxes" />
           <Field label="Tab. per box" type="number" value={form.tablets_per_box || ""} onChange={(v) => setStockDimension("tablets_per_box", v)} placeholder="Add tab. per box" />
-          <Field label="Total Stock" type="number" value={form.stock_in || ""} onChange={(v) => set("stock_in", v)} placeholder="Add Quantity" />
+          <Field label="Total Stock" type="number" value={form.stock_in ?? ""} onChange={(v) => set("stock_in", v)} placeholder="Add Quantity" />
           <SelectField label="Price entered per" value={currentPriceBasis} onChange={(v) => editBatchPrice("price_basis", v || "box")} options={priceBasisOptions} placeholder="Box" openDirection="up" />
           <Field label={`Cost Price / ${priceBasisOptions.find((option) => option.id === currentPriceBasis)?.name || "Box"}`} type="number" value={form.entered_cost_price ?? ""} onChange={(v) => editBatchPrice("entered_cost_price", v)} placeholder="Cost price" />
           <Field label={`Sell Price / ${priceBasisOptions.find((option) => option.id === currentPriceBasis)?.name || "Box"}`} type="number" value={form.entered_sell_price ?? ""} onChange={(v) => editBatchPrice("entered_sell_price", v)} placeholder="Sell price" />
@@ -7203,7 +7216,7 @@ function BatchModal({ data, row, initialProduct, close, apiCall, reload, onError
         </div>
         <div className="modal-actions">
           {!editing && hasAddBatchDraftContent(form, supplierQuery, productQuery) ? <button className="outline" type="button" onClick={discardDraft}>Discard Draft</button> : <span />}
-          <div className="modal-submit"><button className="primary">{editing ? "Save" : "Add"}</button></div>
+          <div className="modal-submit"><button className="primary" disabled={savingBatch || Boolean(batchSaveConflict)}>{savingBatch ? "Saving..." : editing ? "Save" : "Add"}</button></div>
         </div>
       </form>
       {quickAdd ? <QuickAddModal type={quickAdd.type} initialName={quickAdd.initialName} productType={form.product_type} close={() => setQuickAdd(null)} apiCall={apiCall} reload={reload} onError={onError} onCreated={(created) => {

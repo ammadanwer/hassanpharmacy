@@ -61,6 +61,8 @@ class BatchCreate(BatchBase):
 class BatchUpdate(BatchBase):
     batch_no: Optional[str] = None
     product_id: Optional[int] = None
+    stock_in: int = Field(default=0, ge=0)
+    expected_updated_at: Optional[datetime] = None
 
 
 class BatchResponse(BatchBase):
