@@ -1,0 +1,12 @@
+{
+  "passed": true,
+  "database": "Docker PostgreSQL",
+  "sourceId": 11,
+  "newInvoiceValidated": "Invoice-18",
+  "customerPreserved": true,
+  "editedItemsSaved": true,
+  "stockDeductionValidated": true,
+  "rolledBack": true,
+  "saleCountAfter": 741,
+  "originalUnchanged": true
+}

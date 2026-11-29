@@ -1,0 +1,156 @@
+{
+  "url": "http://127.0.0.1:5173/pms/dashboard/newsale",
+  "title": "Hassan Pharmacy",
+  "headings": [
+    "Invoice Details",
+    "Hassan Pharmacy"
+  ],
+  "buttons": [
+    "Dashboard",
+    "Sales",
+    "New Sale",
+    "Return Item",
+    "Sales History",
+    "Return History",
+    "Customer History",
+    "Inventory",
+    "Staff Management",
+    "Shift Management",
+    "Daily Expense",
+    "Settings",
+    "Get Technical Help",
+    "Collapse sidebar",
+    "Add New Sale",
+    "Open account menu",
+    "Sale 1",
+    "Close Sale 1",
+    "Sale 2",
+    "Close Sale 2",
+    "New Sale Tab",
+    "Product",
+    "Service",
+    "Add",
+    "Print Invoice"
+  ],
+  "inputs": [
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "new",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "recent",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "draft",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Customer Number",
+      "value": "",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Customer Name",
+      "value": "",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Product Name",
+      "value": "",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "number",
+      "placeholder": "Qty",
+      "value": "",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Type",
+      "value": "Tab.",
+      "text": ""
+    }
+  ],
+  "headers": [
+    [
+      "Product",
+      "Quantity",
+      "Cost Price / Max Disc.",
+      "Sale Price",
+      "Amount",
+      "Disc. %",
+      "Disc. Amt",
+      "Payable",
+      "Action"
+    ],
+    [
+      "Item(s)",
+      "QTY (Tab.)",
+      "Price",
+      "Amt"
+    ]
+  ],
+  "text": "H\n\nPharmacy Management System\n\nAdd New Sale\nCopied invoice INV-42. Review the customer, items and prices before generating a new invoice.\nNew Sales\nRecent Sales\nDraft Sales\nSale 1\nSale 2\nNew Sale Tab\nProduct\nService\nAdd\nPurchased Items\n0 items\nProduct\tQuantity\tCost Price / Max Disc.\tSale Price\tAmount\tDisc. %\tDisc. Amt\tPayable\tAction\nNo Data Found\nInvoice Details\nHassan Pharmacy\n\nPharmacy Management System\n\nOld Chaudhary pansar store, harappa\n\nPhone # 0345 7427946\n\nC.Name: Aisha Khan\nC.Ph #: 03001234567\nInv. No: INV-43\n30/11/2026 1:29:00 AM\nItem(s)\tQTY (Tab.)\tPrice\tAmt\n\t30.00\t50.00\t150.00\nTotal Items: 1\nGross Total:\nRs. 150.00\nDiscount:\nRs. 20.00\nNet Total:\nRs. 130.00\nPrint Invoice",
+  "evalResults": {
+    "beforeClickFile": {
+      "passed": true,
+      "fixtureApi": true,
+      "customerSearch": true,
+      "separateWorkspace": true,
+      "editableCopy": true,
+      "originalUnchanged": true,
+      "newInvoicePayload": {
+        "customer_id": 7,
+        "customer_name": "Aisha Khan",
+        "customer_phone": "03001234567",
+        "doctor_name": null,
+        "date": "2026-11-30",
+        "time": "01:29",
+        "total_amount": 150,
+        "discount_percent": 13.33,
+        "discount_amount": 20,
+        "total_payable": 130,
+        "paid": 130,
+        "due": 0,
+        "change_returned": 0,
+        "payment_method": "cash",
+        "sales_pin": null,
+        "items": [
+          {
+            "item_type": "product",
+            "product_id": 3,
+            "batch_id": 5,
+            "sale_type": "Patta",
+            "qt_in_box": 0.3,
+            "qt_in_units": 30,
+            "total_qty": 30,
+            "cost_price": 3,
+            "rate": 50,
+            "amount": 150,
+            "discount_percent": 10,
+            "discount_amount": 15
+          }
+        ]
+      }
+    }
+  }
+}

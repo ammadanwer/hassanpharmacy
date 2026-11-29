@@ -11,6 +11,7 @@ import {
   ChevronDown,
   CircleDollarSign,
   ClipboardCheck,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -369,6 +370,7 @@ export default function App() {
   const [data, setData] = useState(emptyData());
   const [pharmacyProfile, setPharmacyProfile] = useState(defaultPharmacyProfile);
   const [notice, setNotice] = useState("");
+  const [saleToDuplicate, setSaleToDuplicate] = useState(null);
   const [batchModal, setBatchModal] = useState(null);
   const [crudModal, setCrudModal] = useState(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -563,10 +565,10 @@ export default function App() {
         {notice ? <div className="notice">{notice}</div> : null}
         <section className="content">
           {route === "dashboard" && <Dashboard setRoute={setRoute} apiCall={apiCall} onError={handleApiError} />}
-          {route === "newsale" && <NewSale data={data} apiCall={apiCall} onError={handleApiError} setNotice={setNotice} />}
+          {route === "newsale" && <NewSale data={data} apiCall={apiCall} onError={handleApiError} setNotice={setNotice} duplicateSource={saleToDuplicate} onDuplicateLoaded={() => setSaleToDuplicate(null)} />}
           {route === "batch" && <BatchPage data={data} initialAlertFilter={batchRouteAlertFilter} openModal={(row = null) => setBatchModal({ row })} apiCall={apiCall} onError={handleApiError} />}
           {route === "return-item" && <ReturnItemPage data={data} apiCall={apiCall} reload={reloadRouteData} onError={handleApiError} setNotice={setNotice} />}
-          {route === "saleshistory" && <SalesHistoryPage data={data} apiCall={apiCall} onError={handleApiError} user={user} />}
+          {route === "saleshistory" && <SalesHistoryPage data={data} apiCall={apiCall} onError={handleApiError} user={user} onDuplicate={(source) => { setSaleToDuplicate(source); setNotice(`Copied invoice ${source.sale.invoice_number}. Review the customer, items and prices before generating a new invoice.`); setRoute("newsale"); }} />}
           {route === "returnhistory" && <ReturnHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
           {route === "productsaleshistory" && <ProductSalesHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
           {route === "customer-history" && <CustomerHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
@@ -1156,10 +1158,15 @@ function readStoredSaleWorkspaces() {
   }
 }
 
-function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOnly = false, onEditSaved, onEditCancel }) {
+function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOnly = false, onEditSaved, onEditCancel, duplicateSource = null, onDuplicateLoaded }) {
   const [saleTab, setSaleTab] = useState("new");
   const [initialSaleWorkspaceState] = useState(() => {
-    if (!editOnly) return readStoredSaleWorkspaces();
+    if (!editOnly) {
+      const stored = readStoredSaleWorkspaces();
+      if (!duplicateSource) return stored;
+      const workspace = createSaleWorkspace(nextAvailableSaleWorkspaceNumber(stored.workspaces));
+      return { workspaces: [...stored.workspaces, workspace], activeWorkspaceId: workspace.id };
+    }
     const first = createSaleWorkspace(1);
     return { workspaces: [first], activeWorkspaceId: first.id };
   });
@@ -1821,6 +1828,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
     const totalPayable = Number(overrides.totalPayable ?? Math.max(0, totalAmount - discountAmount));
     const payment = salePaymentRecord(totalPayable, overrides.paidAmount ?? defaultAmountReceived(totalPayable));
     return {
+      customer_id: customer.id || null,
       customer_name: overrides.customerName ?? customer.name ?? "Walk-in",
       customer_phone: overrides.customerPhone ?? customer.phone ?? null,
       doctor_name: null,
@@ -1920,7 +1928,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
     }
   }
 
-  function loadSaleItems(sale, { stockAlreadyDeducted = false } = {}) {
+  function loadSaleItems(sale, { stockAlreadyDeducted = false, batches = data.batches, duplicating = false } = {}) {
     setEditingSaleItemIndex(null);
     setSaleItemEditDraft(null);
     const saleItemsToLoad = sale.items || [];
@@ -1946,13 +1954,13 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
           pricing_qty: Number(item.qt_in_units || item.total_qty || 1),
           cost_price: Number(item.cost_price || 0),
           rate: Number(item.rate || 0),
-          amount: Number(item.amount || item.payable_amount || 0),
-          payable_amount: Number(item.payable_amount || item.amount || 0),
+          amount: Number(item.amount ?? item.payable_amount ?? 0),
+          payable_amount: Number(item.payable_amount ?? item.amount ?? 0),
           discount_percent: item.discount_percent || "",
           discount_amount: item.discount_amount || "",
         };
       }
-      const batch = data.batches.find((batchRow) => Number(batchRow.id) === Number(item.batch_id));
+      const batch = batches.find((batchRow) => Number(batchRow.id) === Number(item.batch_id));
       const saleItemType = normalizeQuantityType(item.sale_type || (Number(item.qt_in_box || 0) > 0 && Number(item.qt_in_units || 0) === 0 ? "Box" : "Tablet"));
       const totalQty = Number(item.total_qty || 0);
       const pattaQty = batchItemsPerPatta(batch) ? Number((totalQty / batchItemsPerPatta(batch)).toFixed(2)) : 0;
@@ -1965,7 +1973,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
         product_name: item.product_name,
         batch_no: item.batch_no,
         shelf_name: batch?.shelf_name || data.shelves.find((shelf) => Number(shelf.id) === Number(batch?.shelf_id))?.name || "-",
-        reference_qt_in_box_display: item.reference_qt_in_box_display || "",
+        reference_qt_in_box_display: duplicating ? "" : item.reference_qt_in_box_display || "",
         sale_type: saleItemType,
         qt_in_box: Number(item.qt_in_box || boxQty || 0),
         qt_in_patta: pattaQty,
@@ -1973,10 +1981,10 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
         total_qty: totalQty,
         stock_remaining_before_sale: stockRemainingBeforeSale,
         pricing_qty: pricingQty,
-        cost_price: Number(item.cost_price || 0),
+        cost_price: Number((duplicating ? batch?.cost_price : item.cost_price) ?? item.cost_price ?? 0),
         rate: Number(item.rate || 0),
-        amount: Number(item.amount || item.payable_amount || 0),
-        payable_amount: Number(item.payable_amount || item.amount || 0),
+        amount: Number(item.amount ?? item.payable_amount ?? 0),
+        payable_amount: Number(item.payable_amount ?? item.amount ?? 0),
         discount_percent: item.discount_percent || "",
         discount_amount: item.discount_amount || "",
       };
@@ -1992,7 +2000,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
     const storedPayable = Number(sale.total_payable || 0);
     const storedPaymentWasAutomatic = storedPaid === 0 || storedPaid === storedPayable || storedPaid === defaultAmountReceived(storedPayable);
     updateAmountReceived(sale.paid ?? "", !storedPaymentWasAutomatic);
-    setCustomer({ name: sale.customer_name || "Walk-in", phone: sale.customer_phone || "" });
+    setCustomer({ id: sale.customer_id || null, name: sale.customer_name || "Walk-in", phone: sale.customer_phone || "" });
     setCheckoutDiscountAmount(checkoutDiscount || "");
     setCheckoutDiscountPercent(checkoutDiscount && itemPayable ? roundPercent((checkoutDiscount / itemPayable) * 100) : "");
     setSalesPin("");
@@ -2008,7 +2016,7 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
     const checkoutDiscount = Math.max(0, Number(sale.discount_amount || 0) - Math.max(0, itemGross - itemPayable));
     loadSaleItems(sale, { stockAlreadyDeducted: true });
     updateAmountReceived(sale.paid ?? "", true);
-    setCustomer({ name: sale.customer_name || "Walk-in", phone: sale.customer_phone || "" });
+    setCustomer({ id: sale.customer_id || null, name: sale.customer_name || "Walk-in", phone: sale.customer_phone || "" });
     setCheckoutDiscountAmount(checkoutDiscount || "");
     setCheckoutDiscountPercent(checkoutDiscount && itemPayable ? roundPercent((checkoutDiscount / itemPayable) * 100) : "");
     setSalesPin("");
@@ -2022,6 +2030,19 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
     editExistingSale(initialSale);
     setSaleTab("new");
   }, [initialSale]);
+
+  useEffect(() => {
+    if (!duplicateSource) return;
+    const { sale, batches } = duplicateSource;
+    const itemGross = (sale.items || []).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const itemPayable = (sale.items || []).reduce((sum, item) => sum + Number(item.payable_amount ?? item.amount ?? 0), 0);
+    const discount = Math.max(0, Number(sale.reference_original_discount_amount ?? sale.discount_amount ?? 0) - Math.max(0, itemGross - itemPayable));
+    loadSaleItems(sale, { batches, duplicating: true });
+    setCustomer({ id: sale.customer_id || null, name: sale.customer_name || "Walk-in", phone: sale.customer_phone || "" });
+    setCheckoutDiscountAmount(discount || "");
+    setCheckoutDiscountPercent(discount && itemPayable ? roundPercent(discount / itemPayable * 100) : "");
+    onDuplicateLoaded?.();
+  }, [duplicateSource]);
 
   async function discardDraft(sale) {
     if (!window.confirm(`Discard draft ${sale.invoice_number}?`)) return;
@@ -2110,8 +2131,8 @@ function NewSale({ data, apiCall, onError, setNotice, initialSale = null, editOn
                 <button className={entryMode === "product" ? "active" : ""} type="button" onClick={() => setEntryMode("product")}>Product</button>
                 <button className={entryMode === "custom" ? "active" : ""} type="button" onClick={() => { setEntryMode("custom"); requestAnimationFrame(() => saleEntryRefs.current.customDescription?.focus?.()); }}>Service</button>
               </div>
-              <input ref={(node) => { saleEntryRefs.current.customerPhone = node; }} aria-label="Customer Number" inputMode="tel" placeholder="Customer Number" value={customer.phone || ""} onKeyDown={(event) => handleSaleEntryKeyDown(event, "customerPhone")} onChange={(event) => setCustomer((current) => ({ ...current, phone: event.target.value }))} />
-              <input ref={(node) => { saleEntryRefs.current.customerName = node; }} aria-label="Customer Name" placeholder="Customer Name" value={customer.name === "Walk-in" ? "" : customer.name} onKeyDown={(event) => handleSaleEntryKeyDown(event, "customerName")} onChange={(event) => setCustomer((current) => ({ ...current, name: event.target.value || "Walk-in" }))} />
+              <input ref={(node) => { saleEntryRefs.current.customerPhone = node; }} aria-label="Customer Number" inputMode="tel" placeholder="Customer Number" value={customer.phone || ""} onKeyDown={(event) => handleSaleEntryKeyDown(event, "customerPhone")} onChange={(event) => setCustomer((current) => ({ ...current, id: null, phone: event.target.value }))} />
+              <input ref={(node) => { saleEntryRefs.current.customerName = node; }} aria-label="Customer Name" placeholder="Customer Name" value={customer.name === "Walk-in" ? "" : customer.name} onKeyDown={(event) => handleSaleEntryKeyDown(event, "customerName")} onChange={(event) => setCustomer((current) => ({ ...current, id: null, name: event.target.value || "Walk-in" }))} />
             </div>
             {entryMode === "custom" ? <div className="sale-entry-product-row is-custom">
               <input ref={(node) => { saleEntryRefs.current.customDescription = node; }} aria-label="Service Description" placeholder="Service description" value={customDescription} onKeyDown={(event) => handleCustomEntryKeyDown(event, "customDescription")} onChange={(event) => setCustomDescription(event.target.value)} />
@@ -5126,14 +5147,16 @@ function ChangePasswordPage({ data, apiCall, onError, setNotice }) {
   );
 }
 
-function SalesHistoryPage({ data, apiCall, onError, user }) {
+function SalesHistoryPage({ data, apiCall, onError, user, onDuplicate }) {
   const [rows, setRows] = useState([]);
   const [totalRows, setTotalRows] = useState(0);
   const [summary, setSummary] = useState(null);
   const [detailSale, setDetailSale] = useState(null);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [editingSale, setEditingSale] = useState(null);
+  const [duplicatingSaleId, setDuplicatingSaleId] = useState(null);
   const latestFiltersRef = useRef(null);
+  const canDuplicateSales = canAccessRoute(user, "newsale") && userHasPermission(user, "new_sale", "add");
   const canEditSales = userHasPermission(user, "sales_history", "edit") || userHasPermission(user, "new_sale", "edit");
   const canDeleteSales = userHasPermission(user, "sales_history", "delete") || userHasPermission(user, "new_sale", "delete");
   const salesParamsForFilters = useCallback((filters, overrides = {}) => {
@@ -5217,12 +5240,31 @@ function SalesHistoryPage({ data, apiCall, onError, user }) {
       onError(error);
     }
   }
+  async function duplicateSale(row) {
+    if (duplicatingSaleId != null) return;
+    setDuplicatingSaleId(row.id);
+    try {
+      const sale = await apiCall(`/api/sales/${row.id}`);
+      if (!sale.items?.length) throw new Error("This sale has no items to duplicate.");
+      const batchIds = [...new Set(sale.items.filter((item) => item.item_type !== "custom" && item.batch_id).map((item) => item.batch_id))];
+      const batches = (await Promise.all(batchIds.map(async (id) => {
+        try { return await apiCall(`/api/batches/${id}`); }
+        catch (error) { if (error.status === 404) return null; throw error; }
+      }))).filter(Boolean);
+      onDuplicate({ sale, batches });
+    } catch (error) {
+      onError(error);
+    } finally {
+      setDuplicatingSaleId(null);
+    }
+  }
   async function saleEdited() {
     setEditingSale(null);
     if (latestFiltersRef.current) await loadSales(latestFiltersRef.current);
   }
   const columns = [
     ["invoice_number", "Invoice Number"],
+    ["customer_name", "Customer Name"],
     ["date", "Date"],
     ["time", "Time"],
     ["total_amount", "Total Amount(RS.)"],
@@ -5238,7 +5280,7 @@ function SalesHistoryPage({ data, apiCall, onError, user }) {
       <ReportPage
         title="Sales History"
         radios={["Date", "Date Range"]}
-        inputs={["Search by Invoice ID/Medicine Name..."]}
+        inputs={["Search by Invoice ID/Medicine/Customer Name..."]}
         rows={rows}
         columns={columns}
         salesSummary
@@ -5253,6 +5295,7 @@ function SalesHistoryPage({ data, apiCall, onError, user }) {
           <div className="invoice-actions">
             <button className="icon-action" type="button" title="view" aria-label="view" onClick={() => openSaleDetails(row)}><Eye size={18} /></button>
             <button className="icon-action" type="button" title="Print Invoice" aria-label={`Print Invoice ${row.invoice_number}`} onClick={() => printSale(row)}><Printer size={18} /></button>
+            {canDuplicateSales ? <button className="icon-action" type="button" title="Duplicate order" aria-label={`Duplicate order ${row.invoice_number}`} disabled={duplicatingSaleId != null} onClick={() => duplicateSale(row)}><Copy size={18} /></button> : null}
             {canEditSales ? <button className="icon-action" type="button" title={row.status === "returned" ? "Returned sales cannot be edited" : "Edit sale"} aria-label={`Edit ${row.invoice_number}`} disabled={row.status === "returned"} onClick={() => editSale(row)}><Pencil size={18} /></button> : null}
             {canDeleteSales ? <button className="icon-action danger-icon" type="button" title={row.status === "returned" ? "Returned sales cannot be deleted" : "Delete sale"} aria-label={`Delete ${row.invoice_number}`} disabled={row.status === "returned"} onClick={() => deleteSale(row)}><Trash2 size={18} /></button> : null}
           </div>
@@ -6334,6 +6377,7 @@ function saleRowProfit(row) {
 }
 
 function formatSalesHistoryCell(row, key) {
+  if (key === "customer_name") return row.customer_name || "Walk-in";
   const referenceDisplay = {
     total_amount: "reference_total_amount_display",
     discount_percent: "reference_discount_percent_display",
@@ -6639,6 +6683,7 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
   const tableRows = rows.length
     ? rows.map((row) => `<tr>
       <td>${htmlEscape(row.invoice_number || "")}${row.return_invoice_number || row.is_return || row.status === "returned" ? "<br><small>Return Invoice</small>" : ""}</td>
+      <td>${htmlEscape(row.customer_name || "Walk-in")}</td>
       <td>${htmlEscape(formatDisplayDate(row.date))}</td>
       <td>${htmlEscape(rupeesDisplay(row.reference_total_amount_display, compact(row.total_amount)))}</td>
       <td>${htmlEscape(percentDisplay(row.reference_discount_percent_display, row.discount_percent || 0))}</td>
@@ -6647,7 +6692,7 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
       <td>${htmlEscape(rupeesDisplay(row.reference_paid_display, row.paid || 0))}</td>
       <td>${htmlEscape(rupees(saleRowProfit(row)))}</td>
     </tr>`).join("")
-    : `<tr><td colspan="8">No Data Found</td></tr>`;
+    : `<tr><td colspan="9">No Data Found</td></tr>`;
   printWindow.document.write(`<!doctype html>
     <html>
       <head>
@@ -6684,7 +6729,7 @@ function printSalesHistoryReport(rows, summary, filters = {}) {
           <div></div>
         </div>
         <table>
-          <thead><tr><th>Invoice Number</th><th>Date</th><th>Total Amt</th><th>Discount (%)</th><th>Discount Amt</th><th>Total Payable</th><th>Paid</th><th>Profit</th></tr></thead>
+          <thead><tr><th>Invoice Number</th><th>Customer Name</th><th>Date</th><th>Total Amt</th><th>Discount (%)</th><th>Discount Amt</th><th>Total Payable</th><th>Paid</th><th>Profit</th></tr></thead>
           <tbody>${tableRows}</tbody>
         </table>
         <div class="totals">

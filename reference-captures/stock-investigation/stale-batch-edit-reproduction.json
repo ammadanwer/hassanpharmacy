@@ -1,0 +1,23 @@
+{
+  "isolated_database": "in-memory SQLite",
+  "production_modified": false,
+  "scenario": "Edit Batch opened at zero stock; another session adds 10 units; first session saves price using its old stock snapshot",
+  "before_stale_save": {
+    "stock_in": 20,
+    "stock_out": 10,
+    "stock_remaining": 10
+  },
+  "stale_edit_payload": {
+    "stock_in": 10,
+    "stock_out": 10,
+    "stock_remaining": 0,
+    "sell_price": 4
+  },
+  "after_stale_save": {
+    "stock_in": 10,
+    "stock_out": 10,
+    "stock_remaining": 0
+  },
+  "stock_audit_rows": 0,
+  "reproduced": true
+}
