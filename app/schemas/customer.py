@@ -22,6 +22,7 @@ class CustomerUpdate(BaseModel):
     phone: Optional[str] = None
     address: Optional[str] = None
     due_amount: Optional[float] = None
+    is_archived: bool = False
 
 
 class CustomerDuePayment(BaseModel):
@@ -33,6 +34,7 @@ class CustomerResponse(CustomerBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    is_archived: bool = False
     created_at: datetime
     updated_at: datetime
 

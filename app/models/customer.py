@@ -1,6 +1,6 @@
 from typing import Optional
 
-from sqlalchemy import Numeric, String
+from sqlalchemy import Boolean, Numeric, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.session import Base
@@ -14,3 +14,4 @@ class Customer(Base, IdIntPK, TimestampMixin):
     phone: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, index=True)
     address: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     due_amount: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())

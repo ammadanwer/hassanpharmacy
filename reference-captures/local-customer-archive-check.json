@@ -1,0 +1,81 @@
+{
+  "url": "http://127.0.0.1:5173/pms/dashboard/customer-history",
+  "title": "Hassan Pharmacy",
+  "headings": [],
+  "buttons": [
+    "Dashboard",
+    "Sales",
+    "New Sale",
+    "Return Item",
+    "Sales History",
+    "Return History",
+    "Customer History",
+    "Inventory",
+    "Staff Management",
+    "Shift Management",
+    "Daily Expense",
+    "Settings",
+    "Get Technical Help",
+    "Collapse sidebar",
+    "Add New Sale",
+    "Open account menu",
+    "Edit Customer",
+    "View Payment History",
+    "Archive Customer Archive QA 1796311179039",
+    "< BACK",
+    "1",
+    "NEXT >"
+  ],
+  "inputs": [
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "radio",
+      "placeholder": "",
+      "value": "on",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "Search...",
+      "value": "Archive QA 1796311179039",
+      "text": ""
+    },
+    {
+      "tag": "INPUT",
+      "type": "text",
+      "placeholder": "",
+      "value": "50",
+      "text": ""
+    }
+  ],
+  "headers": [
+    [
+      "Name",
+      "Phone#",
+      "Due Amount",
+      "Actions"
+    ]
+  ],
+  "text": "H\n\nPharmacy Management System\n\nAdd New Sale\nActive customers\nArchived customers\nName\tPhone#\tDue Amount\tActions\nArchive QA 1796311179039\t-\t60.00\t\n< BACK\n1\nNEXT >\nRows per page\n1-1 of 1",
+  "evalResults": {
+    "beforeClickFile": {
+      "name": "Archive QA 1796311179039",
+      "checks": [
+        "cancel preserves active customer",
+        "archive persists; invoice and balance unchanged",
+        "archived payment history opens with invoice",
+        "restore persists; original ID, invoice and balance unchanged"
+      ],
+      "passed": true,
+      "fixturesCleaned": true
+    }
+  }
+}

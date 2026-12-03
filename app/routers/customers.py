@@ -44,8 +44,9 @@ def list_customers(
     skip: int = 0,
     limit: int = 100,
     paged: bool = False,
+    archived: bool = False,
 ):
-    query = db.query(Customer)
+    query = db.query(Customer).filter(Customer.is_archived.is_(archived))
     if q:
         like = f"%{q}%"
         query = query.filter(or_(Customer.name.ilike(like), Customer.phone.ilike(like), Customer.address.ilike(like)))
@@ -122,7 +123,7 @@ def create_customer(customer_in: CustomerCreate, db: Annotated[Session, Depends(
 
 @router.put("/api/customers/{customer_id}", response_model=CustomerResponse)
 def update_customer(customer_id: int, customer_in: CustomerUpdate, db: Annotated[Session, Depends(get_db)], current_user: CurrentUser):
-    customer = db.get(Customer, customer_id)
+    customer = db.query(Customer).filter(Customer.id == customer_id).with_for_update().populate_existing().first()
     if not customer:
         raise HTTPException(status_code=404, detail="Customer not found")
     for field, value in customer_in.model_dump(exclude_unset=True).items():

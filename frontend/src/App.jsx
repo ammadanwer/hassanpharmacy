@@ -572,7 +572,7 @@ export default function App() {
           {route === "saleshistory" && <SalesHistoryPage data={data} apiCall={apiCall} onError={handleApiError} user={user} onDuplicate={(source) => { setSaleToDuplicate(source); setNotice(`Copied invoice ${source.sale.invoice_number}. Review the customer, items and prices before generating a new invoice.`); setRoute("newsale"); }} />}
           {route === "returnhistory" && <ReturnHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
           {route === "productsaleshistory" && <ProductSalesHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
-          {route === "customer-history" && <CustomerHistoryPage data={data} apiCall={apiCall} onError={handleApiError} />}
+          {route === "customer-history" && <CustomerHistoryPage data={data} apiCall={apiCall} onError={handleApiError} user={user} />}
           {route === "demand" && <DemandPage data={data} apiCall={apiCall} reload={reloadRouteData} onError={handleApiError} />}
           {route === "stock-audit" && <StockAuditPage data={data} apiCall={apiCall} reload={reloadRouteData} onError={handleApiError} />}
           {route === "order-purchase" && <OrderPurchasePage data={data} apiCall={apiCall} reload={reloadRouteData} onError={handleApiError} openBatchModal={(product) => setBatchModal({ row: null, product })} />}
@@ -5461,32 +5461,60 @@ function ProductSalesHistoryPage({ data, apiCall, onError }) {
   );
 }
 
-function CustomerHistoryPage({ data, apiCall, onError }) {
+function CustomerHistoryPage({ data, apiCall, onError, user }) {
   const [search, setSearch] = useState("");
+  const [archived, setArchived] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [changingCustomerId, setChangingCustomerId] = useState(null);
+  const canEditCustomers = userHasPermission(user, "sales_history", "edit") || userHasPermission(user, "new_sale", "edit");
   const [paymentDetail, setPaymentDetail] = useState(null);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [detailSale, setDetailSale] = useState(null);
   const [invoiceSale, setInvoiceSale] = useState(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
-  const [rows, setRows] = useState(data.customers);
-  const [totalRows, setTotalRows] = useState(data.customers.length);
-  useEffect(() => { setRows(data.customers); setTotalRows(data.customers.length); }, [data.customers]);
+  const [rows, setRows] = useState([]);
+  const [totalRows, setTotalRows] = useState(0);
   useEffect(() => {
     if (!apiCall) return undefined;
+    let cancelled = false;
     const timer = setTimeout(async () => {
-      const params = new URLSearchParams({ skip: String((page - 1) * pageSize), limit: String(pageSize), paged: "true" });
+      const params = new URLSearchParams({ skip: String((page - 1) * pageSize), limit: String(pageSize), paged: "true", archived: String(archived) });
       if (search.trim()) params.set("q", search.trim());
       try {
         const pageData = unpackPaged(await apiCall(`/api/customers?${params.toString()}`));
+        if (cancelled) return;
+        const lastPage = Math.max(1, Math.ceil(pageData.total / pageSize));
+        if (page > lastPage) { setPage(lastPage); return; }
         setRows(pageData.items);
         setTotalRows(pageData.total);
       } catch (error) {
-        onError(error);
+        if (!cancelled) onError(error);
       }
     }, 150);
-    return () => clearTimeout(timer);
-  }, [apiCall, onError, search, page, pageSize]);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [apiCall, onError, search, page, pageSize, archived, refreshTick]);
+  function changeCustomerView(value) {
+    setArchived(value);
+    setPage(1);
+    setRows([]);
+    setTotalRows(0);
+  }
+  async function setCustomerArchived(customer, value) {
+    if (changingCustomerId != null) return;
+    if (value && !window.confirm(`Archive ${customer.name}? Their invoices and outstanding balance will be kept. You can view or restore them from Archived customers.`)) return;
+    setChangingCustomerId(customer.id);
+    try {
+      await apiCall(`/api/customers/${customer.id}`, { method: "PUT", body: JSON.stringify({ is_archived: value }) });
+      setRows((current) => current.filter((row) => row.id !== customer.id));
+      setTotalRows((current) => Math.max(0, current - 1));
+      setRefreshTick((current) => current + 1);
+    } catch (error) {
+      onError(error);
+    } finally {
+      setChangingCustomerId(null);
+    }
+  }
   async function viewPaymentHistory(row) {
     try {
       setPaymentDetail(await apiCall(`/api/customers/${row.id}/history`));
@@ -5499,6 +5527,7 @@ function CustomerHistoryPage({ data, apiCall, onError }) {
       const updated = await apiCall(`/api/customers/${customer.id}`, { method: "PUT", body: JSON.stringify(payload) });
       setRows((current) => current.map((row) => row.id === updated.id ? updated : row));
       setEditingCustomer(null);
+      setRefreshTick((current) => current + 1);
       return updated;
     } catch (error) {
       onError(error);
@@ -5511,13 +5540,19 @@ function CustomerHistoryPage({ data, apiCall, onError }) {
   }
   return (
     <section className="list-page">
+      <div className="tabs">
+        <label><input type="radio" name="customer-view" checked={!archived} onChange={() => changeCustomerView(false)} /> Active customers</label>
+        <label><input type="radio" name="customer-view" checked={archived} onChange={() => changeCustomerView(true)} /> Archived customers</label>
+      </div>
+      {archived ? <p>Archived customers keep their invoices and outstanding balances. Restore a customer to show them in the active list.</p> : null}
       <div className="batch-toolbar"><label><Search size={18} /><input placeholder="Search..." value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} /></label></div>
       <DataTable columns={[["name", "Name"], ["phone", "Phone#"], ["due_amount", "Due Amount"], ["actions", "Actions"]]} rows={rows} render={(row, key) => {
         if (key === "actions") {
           return (
             <SaleActionIcons>
-              <button className="icon-action" type="button" title="Edit Customer" aria-label="Edit Customer" onClick={() => setEditingCustomer(row)}><Pencil size={18} /></button>
+              {canEditCustomers ? <button className="icon-action" type="button" title="Edit Customer" aria-label="Edit Customer" onClick={() => setEditingCustomer(row)}><Pencil size={18} /></button> : null}
               <button className="icon-action" type="button" title="View Payment History" aria-label="View Payment History" onClick={() => viewPaymentHistory(row)}><Eye size={18} /></button>
+              {canEditCustomers ? <button className="icon-action" type="button" title={archived ? "Restore Customer" : "Archive Customer"} aria-label={`${archived ? "Restore" : "Archive"} Customer ${row.name}`} disabled={changingCustomerId != null} onClick={() => setCustomerArchived(row, !archived)}>{archived ? <RotateCcw size={18} /> : <Archive size={18} />}</button> : null}
             </SaleActionIcons>
           );
         }

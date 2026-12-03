@@ -52,6 +52,10 @@ PRODUCT_COLUMNS = {
     "reference_remaining_quantity": "INTEGER",
 }
 
+CUSTOMER_COLUMNS = {
+    "is_archived": "BOOLEAN NOT NULL DEFAULT FALSE",
+}
+
 SUPPLIER_COLUMNS = {
     "status": "VARCHAR(30) NOT NULL DEFAULT 'active'",
     "reference_sort_order": "INTEGER",
@@ -218,6 +222,7 @@ def create_indexes(engine: Engine) -> None:
 def sync_batch_columns(engine: Engine) -> None:
     add_missing_columns(engine, "batches", BATCH_COLUMNS)
     add_missing_columns(engine, "products", PRODUCT_COLUMNS)
+    add_missing_columns(engine, "customers", CUSTOMER_COLUMNS)
     add_missing_columns(engine, "categories", REFERENCE_SORT_COLUMNS)
     add_missing_columns(engine, "medicine_formulas", REFERENCE_SORT_COLUMNS)
     alter_numeric_columns(engine, "medicine_formulas", {

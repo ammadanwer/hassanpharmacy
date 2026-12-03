@@ -55,6 +55,8 @@ RUN_SCHEMA_SYNC=1
 
 Schema sync is intentionally skipped on Vercel cold starts. Run schema/index changes manually or from a one-off local command against Neon.
 
+Before deploying the customer archive feature, apply `scripts/migrations/20261204_customer_archive.sql` to the deployment database. It adds `customers.is_archived` with a non-null false default, keeping existing customers active and preserving invoices and balances. The migration is safe to rerun. Local Docker startup applies this column through schema sync automatically.
+
 ## 4. Vercel Routing
 
 `vercel.json` routes:
